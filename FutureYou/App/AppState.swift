@@ -20,14 +20,21 @@ final class AppState {
     private(set) var restoresUsed = 0
 
     @ObservationIgnored let player = MessagePlayer()
-    @ObservationIgnored private let server = MockAPI()
-    var api: FutureYouAPI { server }
+    /// The Future You server when an address is set, otherwise a stand-in that lives on the phone.
+    @ObservationIgnored let api: FutureYouAPI
 
     /// Placeholder price for restoring a streak after the free one. Purchases are not connected yet.
     static let restorePrice = "$0.99"
     private static let storageKey = "futureyou.state.v2"
 
     init() {
+        var server = ServerAPI.configured
+        #if DEBUG
+        // Sample data never touches the server: `-demo YES` runs on the stand-in.
+        if UserDefaults.standard.bool(forKey: "demo") { server = nil }
+        #endif
+        api = server ?? MockAPI()
+        player.remote = server
         load()
         player.voiceID = profile.speechVoiceID
         player.onFinish = { [weak self] id in
@@ -42,7 +49,7 @@ final class AppState {
         if UserDefaults.standard.bool(forKey: "reset") { wipe() }
         if UserDefaults.standard.bool(forKey: "demo") { seedDemo() }
         #endif
-        server.seed(profile: profile, checkIns: checkIns, sentCount: messages.count)
+        (api as? MockAPI)?.seed(profile: profile, checkIns: checkIns, sentCount: messages.count)
         player.voiceID = profile.speechVoiceID
         absorbWidgetActions()
         refreshOutside()
@@ -59,6 +66,10 @@ final class AppState {
         save()
         refreshOutside()
         stage = .main
+        // The first message was heard during setup, before it was saved here: tell the server now.
+        if let firstMessage, firstMessage.listened {
+            Task { [api] in try? await api.markHeard(firstMessage.id) }
+        }
     }
 
     // MARK: Messages
@@ -124,12 +135,15 @@ final class AppState {
         if Day.same(messages[index].date, Date()) { messages[index].heardOn = Date() }
         save()
         refreshOutside()
+        Task { [api] in try? await api.markHeard(id) }
     }
 
     func toggleFavourite(_ id: UUID) {
         guard let index = messages.firstIndex(where: { $0.id == id }) else { return }
         messages[index].favourite.toggle()
         save()
+        let on = messages[index].favourite
+        Task { [api] in try? await api.setFavourite(id, on) }
     }
 
     var onDemandLeft: Int {
@@ -220,6 +234,7 @@ final class AppState {
         restoresUsed += 1
         save()
         refreshOutside()
+        Task { [api] in try? await api.restoreStreak() }
     }
 
     // MARK: Check-ins and progress
@@ -292,6 +307,8 @@ final class AppState {
     /// Switches to the user's own voice after a new recording from Settings.
     func use(_ made: OwnVoice) {
         guard !made.cloneFailed else { return }
+        // Audio saved in the old voice is dropped, so messages are fetched again in the new one.
+        ElevenLabsVoice.clearSavedAudio()
         let old = profile.clonedVoiceID
         update {
             $0.voiceMode = .own
@@ -304,8 +321,10 @@ final class AppState {
         }
     }
 
-    func deleteVoice() async {
-        try? await api.deleteVoice()
+    /// False when the server couldn't remove the voice copy: nothing is changed, so it can be tried again.
+    @discardableResult
+    func deleteVoice() async -> Bool {
+        do { try await api.deleteVoice() } catch { return false }
         if let id = profile.clonedVoiceID { try? await ElevenLabsVoice.configured?.remove(voiceID: id) }
         ElevenLabsVoice.clearSavedAudio()
         profile.voiceMode = .standard
@@ -313,16 +332,20 @@ final class AppState {
         profile.clonedVoiceID = nil
         player.voiceID = profile.speechVoiceID
         save()
+        return true
     }
 
-    func deleteAccount() async {
+    /// False when the server couldn't delete the account: nothing is removed from the phone either.
+    @discardableResult
+    func deleteAccount() async -> Bool {
         player.stop()
-        try? await api.deleteAccount()
+        do { try await api.deleteAccount() } catch { return false }
         if let id = profile.clonedVoiceID { try? await ElevenLabsVoice.configured?.remove(voiceID: id) }
         DailyAlert.cancel()
         wipe()
         publishWidget()
         stage = .onboarding
+        return true
     }
 
     // MARK: Reminders and widget

@@ -170,6 +170,9 @@ struct BuildingView: View {
         var updated = profile
         var note: String?
 
+        // The server needs the profile before it takes a recording or writes a message.
+        if !api.isPreview { try? await api.saveProfile(profile) }
+
         if own, let recording {
             advance()
             let made = await OwnVoice.make(from: recording, api: api) { advance() }

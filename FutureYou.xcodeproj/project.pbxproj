@@ -21,6 +21,7 @@
 		5F2B58F92FEA1B4C38277FE2 /* VoiceScreens.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8982B90D61B51CEAE23B19A6 /* VoiceScreens.swift */; };
 		623E2B035FB3433B7EBD8505 /* FutureYouWidget.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = B0E603C535B6DCF744B53DBE /* FutureYouWidget.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		65B30941836428CF6EA35489 /* Motion.swift in Sources */ = {isa = PBXBuildFile; fileRef = B0EF1DD5E905D7E76A701331 /* Motion.swift */; };
+		693E0A32AA805A4C196BF394 /* ServerAPI.swift in Sources */ = {isa = PBXBuildFile; fileRef = E120615B37220FE41D978866 /* ServerAPI.swift */; };
 		856F0BBFD09804A3174F82F4 /* WidgetState.swift in Sources */ = {isa = PBXBuildFile; fileRef = 05BA3545A38E3766EC23C1E4 /* WidgetState.swift */; };
 		88A8BB895ED7A6D61444AACD /* SpeakerScreens.swift in Sources */ = {isa = PBXBuildFile; fileRef = BCE6C7C207E9C204E8E801FE /* SpeakerScreens.swift */; };
 		8A99590E61A624626706D3AF /* SettingsSupport.swift in Sources */ = {isa = PBXBuildFile; fileRef = BA1E866287B71321F449B33B /* SettingsSupport.swift */; };
@@ -82,6 +83,7 @@
 		BCE6C7C207E9C204E8E801FE /* SpeakerScreens.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpeakerScreens.swift; sourceTree = "<group>"; };
 		BF80B57C4BF583EC005B7FFD /* OnboardingFlow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OnboardingFlow.swift; sourceTree = "<group>"; };
 		DFB1C30127162D09A1F06993 /* HistoryProgress.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HistoryProgress.swift; sourceTree = "<group>"; };
+		E120615B37220FE41D978866 /* ServerAPI.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ServerAPI.swift; sourceTree = "<group>"; };
 		E3FD48341FF375B91C6FB9CD /* AppState.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppState.swift; sourceTree = "<group>"; };
 		F4F4CF1D437597B72DB82BF6 /* FutureYouApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FutureYouApp.swift; sourceTree = "<group>"; };
 		FC331A36392A8F8CDE5736C2 /* ScriptLibrary.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScriptLibrary.swift; sourceTree = "<group>"; };
@@ -95,6 +97,7 @@
 				070149399B2CFD461429D959 /* FutureYouAPI.swift */,
 				08A849649E814CB9E2531664 /* Notifications.swift */,
 				FC331A36392A8F8CDE5736C2 /* ScriptLibrary.swift */,
+				E120615B37220FE41D978866 /* ServerAPI.swift */,
 				8BCD4CC93D93C0C748CA8FD9 /* Voice.swift */,
 			);
 			path = Services;
@@ -310,6 +313,7 @@
 				E71C803F7FA9ECD301FEAD38 /* OnboardingFlow.swift in Sources */,
 				B590929C9C0AE9AB273460B7 /* Orbit.swift in Sources */,
 				367482D33F6C493127A41389 /* ScriptLibrary.swift in Sources */,
+				693E0A32AA805A4C196BF394 /* ServerAPI.swift in Sources */,
 				8A99590E61A624626706D3AF /* SettingsSupport.swift in Sources */,
 				88A8BB895ED7A6D61444AACD /* SpeakerScreens.swift in Sources */,
 				53244981798177C4C2E1F224 /* Theme.swift in Sources */,

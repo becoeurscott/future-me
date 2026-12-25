@@ -18,6 +18,9 @@ targets:
       properties:
         com.apple.security.application-groups:
           - group.com.futureyou.app
+        # The server only accepts Sign in with Apple.
+        com.apple.developer.applesignin:
+          - Default
     # The ElevenLabs key is only read into Debug builds. It must never ship in a release build.
     configFiles:
       Debug: Config/Secrets.xcconfig
@@ -27,6 +30,11 @@ targets:
         ElevenLabsAPIKey: $(ELEVENLABS_API_KEY)
         ElevenLabsVoiceID: $(ELEVENLABS_VOICE_ID)
         ElevenLabsModel: $(ELEVENLABS_MODEL)
+        # The Future You server, without "https://". Empty runs the app on its local stand-in.
+        FutureYouServerHost: $(FUTUREYOU_SERVER_HOST)
+        # Lets a test build reach a server on this computer. It allows nothing on the internet.
+        NSAppTransportSecurity:
+          NSAllowsLocalNetworking: true
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.futureyou.app

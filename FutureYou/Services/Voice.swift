@@ -117,7 +117,8 @@ struct ElevenLabsVoice {
 
     private static let host = "https://api.elevenlabs.io"
 
-    private static var folder: URL {
+    /// Where finished audio is kept on the phone, whoever made it.
+    static var folder: URL {
         FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent("voice")
     }
 

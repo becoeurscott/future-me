@@ -20,6 +20,11 @@ protocol FutureYouAPI: AnyObject {
     func onDemandMessage() async throws -> DailyMessage    // POST /messages/on-demand
     func saveCheckIn(_ checkIn: CheckIn) async throws      // POST /checkins
     func deleteAccount() async throws                      // DELETE /account
+    func markHeard(_ id: UUID) async throws                // POST /messages/:id/heard
+    func setFavourite(_ id: UUID, _ on: Bool) async throws // POST /messages/:id/favourite
+    func restoreStreak() async throws                      // POST /streak/restore
+    /// The ready-made voices the server offers. Nil when it has none: the app then lists its own.
+    func readyVoices() async throws -> [VoiceOption]?      // GET /voices
 }
 
 enum APIError: LocalizedError {
@@ -35,7 +40,7 @@ enum APIError: LocalizedError {
 /// Local stand-in for the server so the whole app can be used before the backend exists.
 /// It keeps its own copy of the profile and check-ins, the way the server would.
 final class MockAPI: FutureYouAPI {
-    static let consentVersion = "2026-12-v1"
+    static let consentVersion = "2026-12-v2"
 
     let isPreview = true
 
@@ -151,6 +156,11 @@ final class MockAPI: FutureYouAPI {
         onDemandToday = []
     }
 
+    func markHeard(_ id: UUID) async throws {}
+    func setFavourite(_ id: UUID, _ on: Bool) async throws {}
+    func restoreStreak() async throws {}
+    func readyVoices() async throws -> [VoiceOption]? { nil }
+
     private func pause(_ seconds: Double) async throws {
         try await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000))
     }
@@ -167,16 +177,30 @@ struct OwnVoice {
     var cloneFailed = false
 
     /// Sends the recording to be written down and copied, then deletes it from the phone.
-    /// Preview shortcut: with a key the app calls ElevenLabs itself; in the released app the server does.
+    /// The server does this. Preview shortcut: with no server but a key, the app calls ElevenLabs itself.
     @MainActor
     static func make(from recording: URL, api: FutureYouAPI, afterTranscript: () -> Void = {}) async -> OwnVoice {
         var result = OwnVoice()
         defer { try? FileManager.default.removeItem(at: recording) }
 
-        guard let voice = ElevenLabsVoice.configured else {
-            try? await api.uploadVoiceSamples([recording])
+        guard api.isPreview, let voice = ElevenLabsVoice.configured else {
+            // The server keeps the transcript and the voice copy; the app never holds the voice's ID.
+            let trouble = "Your voice couldn't be created, so a standard voice is used for now."
+            do {
+                try await api.uploadVoiceSamples([recording])
+            } catch {
+                afterTranscript()
+                result.cloneFailed = true
+                result.problem = [trouble, (error as? ServerError)?.plain ?? ""].filter { !$0.isEmpty }.joined(separator: " ")
+                return result
+            }
             afterTranscript()
-            try? await api.createVoiceClone()
+            do {
+                try await api.createVoiceClone()
+            } catch {
+                result.cloneFailed = true
+                result.problem = [trouble, (error as? ServerError)?.plain ?? ""].filter { !$0.isEmpty }.joined(separator: " ")
+            }
             return result
         }
         do {

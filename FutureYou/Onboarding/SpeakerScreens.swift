@@ -250,6 +250,20 @@ struct VoicePickView: View {
 
     private func load() async {
         defer { withAnimation(.easeOut(duration: 0.2)) { loading = false } }
+        if !app.api.isPreview {
+            // The server makes each voice's hello, so it needs to know who it is for first.
+            try? await app.api.saveProfile(profile)
+            do {
+                if let list = try await app.api.readyVoices() {
+                    options = list
+                    return
+                }
+            } catch {
+                problem = ((error as? ServerError)?.plain ?? "The voice list couldn't be loaded.") + " Showing the phone's voices instead."
+            }
+            options = VoiceOption.systemVoices
+            return
+        }
         guard let voice = ElevenLabsVoice.configured else {
             options = VoiceOption.systemVoices
             return

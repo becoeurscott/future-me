@@ -1,9 +1,18 @@
 import AVFoundation
 import Observation
 
-/// Speaks a message. With an ElevenLabs key and voice set, it plays real audio and reports how loud
-/// the voice is, so the aura can follow it. Without them, or if ElevenLabs fails, it falls back to
-/// the system voice and reports each word as it starts.
+/// Where finished audio comes from when the Future You server makes it.
+protocol RemoteAudio: AnyObject {
+    /// The audio for a saved message. Nil when the server has no voice for it and the phone should speak.
+    func messageAudio(_ id: UUID, voiceKey: String) async throws -> URL?
+    /// One voice saying hello, for the voice picker.
+    func sampleAudio(voiceID: String) async throws -> URL?
+}
+
+/// Speaks a message. Real audio comes from the Future You server (or, in a preview build with a key,
+/// straight from ElevenLabs), and the player reports how loud the voice is so the aura can follow it.
+/// Without either, or if the audio can't be fetched, it falls back to the system voice and reports
+/// each word as it starts.
 @Observable
 final class MessagePlayer: NSObject, AVSpeechSynthesizerDelegate, AVAudioPlayerDelegate {
     private(set) var currentID: UUID?
@@ -17,10 +26,14 @@ final class MessagePlayer: NSObject, AVSpeechSynthesizerDelegate, AVAudioPlayerD
     private(set) var wordAt: Date?
     /// Why the last message was not spoken by ElevenLabs, in plain words. Nil when it was.
     private(set) var voiceNote: String?
+    /// True when the server had no voice for the last message, so the phone spoke it.
+    private(set) var phoneSpoke = false
 
     @ObservationIgnored var onFinish: ((UUID) -> Void)?
     /// The voice messages are spoken in, set from the profile. Nil uses the default.
     @ObservationIgnored var voiceID: String?
+    /// The server that makes the audio. Nil when the app runs without one.
+    @ObservationIgnored var remote: RemoteAudio?
     @ObservationIgnored private let voice = ElevenLabsVoice.configured
     @ObservationIgnored private let synthesizer = AVSpeechSynthesizer()
     @ObservationIgnored private var active: AVSpeechUtterance?
@@ -35,7 +48,7 @@ final class MessagePlayer: NSObject, AVSpeechSynthesizerDelegate, AVAudioPlayerD
     }
 
     /// True when messages are spoken by the system voice instead of ElevenLabs.
-    var usesSystemVoice: Bool { voice == nil || voiceNote != nil }
+    var usesSystemVoice: Bool { (voice == nil && remote == nil) || voiceNote != nil || phoneSpoke }
 
     func isCurrent(_ id: UUID) -> Bool { currentID == id }
 
@@ -104,12 +117,45 @@ final class MessagePlayer: NSObject, AVSpeechSynthesizerDelegate, AVAudioPlayerD
     private func start(id: UUID, text: String, situation: Situation, speaker: String?) {
         stop()
         voiceNote = nil
+        phoneSpoke = false
         currentID = id
         length = max(1, (text as NSString).length)
 
         // A built-in phone voice is spoken on the device. Anything else is an ElevenLabs voice.
         let chosen = speaker ?? voiceID
         let builtIn = chosen.flatMap { $0.hasPrefix("com.apple.") ? $0 : nil }
+
+        // With a server, it makes the audio: for a saved message, or for one voice's sample line.
+        if let remote, builtIn == nil {
+            isLoading = true
+            let voiceKey = voiceID ?? ""
+            request = Task { @MainActor [weak self] in
+                do {
+                    let file: URL?
+                    if let speaker {
+                        file = try await remote.sampleAudio(voiceID: speaker)
+                    } else {
+                        file = try await remote.messageAudio(id, voiceKey: voiceKey)
+                    }
+                    guard let self, !Task.isCancelled, self.currentID == id, self.isLoading else { return }
+                    if let file {
+                        try self.play(file)
+                    } else {
+                        self.phoneSpoke = true
+                        self.isLoading = false
+                        self.speak(text, builtIn: nil)
+                    }
+                } catch {
+                    guard let self, !Task.isCancelled, self.currentID == id, self.isLoading else { return }
+                    let reason = (error as? ServerError)?.plain ?? (error as? VoiceError)?.plain ?? ""
+                    self.voiceNote = reason.isEmpty ? "The audio couldn't be played." : reason
+                    self.isLoading = false
+                    self.speak(text, builtIn: nil)
+                }
+            }
+            return
+        }
+
         guard let voice, builtIn == nil else {
             speak(text, builtIn: builtIn)
             return

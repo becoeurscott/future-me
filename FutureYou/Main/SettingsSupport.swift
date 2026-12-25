@@ -12,6 +12,8 @@ struct SettingsView: View {
     @State private var confirmDeleteVoice = false
     @State private var confirmDeleteAccount = false
     @State private var working = false
+    /// Shown when deleting the voice or the account didn't go through.
+    @State private var failure: String?
 
     private var messageTime: Binding<Date> {
         Binding(
@@ -122,7 +124,9 @@ struct SettingsView: View {
             Button("Delete voice", role: .destructive) {
                 working = true
                 Task {
-                    await app.deleteVoice()
+                    if await !app.deleteVoice() {
+                        failure = "Your voice couldn't be deleted just now. Nothing was changed. Try again in a moment."
+                    }
                     working = false
                 }
             }
@@ -132,10 +136,20 @@ struct SettingsView: View {
         .confirmationDialog("Delete your account?", isPresented: $confirmDeleteAccount, titleVisibility: .visible) {
             Button("Delete account and all data", role: .destructive) {
                 working = true
-                Task { await app.deleteAccount() }
+                Task {
+                    if await !app.deleteAccount() {
+                        failure = "Your account couldn't be deleted just now. Nothing was removed. Try again in a moment."
+                        working = false
+                    }
+                }
             }
         } message: {
             Text("This removes your voice, your messages and your progress. It can't be undone. Your subscription is cancelled separately in your Apple account.")
+        }
+        .alert("That didn't work", isPresented: Binding(get: { failure != nil }, set: { if !$0 { failure = nil } })) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(failure ?? "")
         }
     }
 

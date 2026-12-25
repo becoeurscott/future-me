@@ -484,6 +484,8 @@ struct AccountView: View {
     let onNext: () -> Void
 
     @State private var signingIn = false
+    /// Shown when signing in didn't work.
+    @State private var problem: String?
 
     private var ready: Bool {
         !profile.firstName.trimmingCharacters(in: .whitespaces).isEmpty && profile.isAdult
@@ -513,18 +515,34 @@ struct AccountView: View {
             VStack(spacing: 10) {
                 PillButton(title: signingIn ? "Signing in" : "Continue with Apple", icon: "apple.logo", expand: true) {
                     signingIn = true
+                    problem = nil
                     Task {
-                        try? await app.api.signInWithApple()
-                        signingIn = false
-                        onNext()
+                        do {
+                            try await app.api.signInWithApple()
+                            signingIn = false
+                            onNext()
+                        } catch {
+                            // Closing the Apple sheet is not an error worth a message.
+                            let reason = (error as? ServerError)?.plain ?? "Signing in didn't work. Try again."
+                            withAnimation(Motion.select) { problem = reason.isEmpty ? nil : reason }
+                            signingIn = false
+                        }
                     }
                 }
                 .disabled(!ready || signingIn)
 
-                Text("One tap. No password to remember.")
-                    .font(.fy(12))
-                    .foregroundStyle(Theme.inkSoft)
-                    .multilineTextAlignment(.center)
+                if let problem {
+                    Label(problem, systemImage: "exclamationmark.circle.fill")
+                        .font(.fy(13, .medium))
+                        .foregroundStyle(Theme.accentDeep)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .transition(.opacity.combined(with: .offset(y: 8)))
+                } else {
+                    Text("One tap. No password to remember.")
+                        .font(.fy(12))
+                        .foregroundStyle(Theme.inkSoft)
+                        .multilineTextAlignment(.center)
+                }
             }
         }
     }
