@@ -7,12 +7,23 @@ if (production && !env.SESSION_SECRET) {
   throw new Error("SESSION_SECRET must be set in production.");
 }
 
+/** The .p8 key as text, or as base64 so it fits on one line of an env file. */
+function privateKey(value: string | undefined): string | undefined {
+  if (!value) return undefined;
+  return value.includes("BEGIN") ? value.replaceAll("\\n", "\n") : Buffer.from(value, "base64").toString("utf8");
+}
+
 export const config = {
   port: Number(env.PORT ?? 8787),
   databaseUrl: env.DATABASE_URL || undefined,
   // Outside production a fresh secret is made on each start, so sessions end when the server restarts.
   sessionSecret: env.SESSION_SECRET || randomBytes(32).toString("hex"),
   appleBundleId: env.APPLE_BUNDLE_ID || "com.futureyou.app",
+  apple: {
+    teamId: env.APPLE_TEAM_ID || undefined,
+    keyId: env.APPLE_KEY_ID || undefined,
+    privateKey: privateKey(env.APPLE_PRIVATE_KEY),
+  },
   devLogin: env.DEV_LOGIN === "1" && !production,
   requireSubscription: env.REQUIRE_SUBSCRIPTION === "1",
   revenueCatSecret: env.REVENUECAT_WEBHOOK_SECRET || undefined,

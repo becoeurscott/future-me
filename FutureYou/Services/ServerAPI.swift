@@ -77,18 +77,24 @@ private enum Keychain {
     }
 }
 
+/// What Apple hands back. The code lets the server cancel the app's access if the account is deleted.
+private struct AppleCredential {
+    let identityToken: String
+    let authorizationCode: String?
+}
+
 /// Shows the Sign in with Apple sheet and hands back the token the server checks.
 /// No name or email is asked for: the server only needs to know it is the same person each time.
 @MainActor
 private final class AppleSignIn: NSObject, ASAuthorizationControllerDelegate, ASAuthorizationControllerPresentationContextProviding {
-    private var continuation: CheckedContinuation<String, Error>?
+    private var continuation: CheckedContinuation<AppleCredential, Error>?
 
-    static func identityToken() async throws -> String {
+    static func credential() async throws -> AppleCredential {
         let helper = AppleSignIn()
         return try await helper.run()
     }
 
-    private func run() async throws -> String {
+    private func run() async throws -> AppleCredential {
         try await withCheckedThrowingContinuation { continuation in
             self.continuation = continuation
             let request = ASAuthorizationAppleIDProvider().createRequest()
@@ -99,7 +105,7 @@ private final class AppleSignIn: NSObject, ASAuthorizationControllerDelegate, AS
         }
     }
 
-    private func finish(_ result: Result<String, Error>) {
+    private func finish(_ result: Result<AppleCredential, Error>) {
         continuation?.resume(with: result)
         continuation = nil
     }
@@ -110,7 +116,8 @@ private final class AppleSignIn: NSObject, ASAuthorizationControllerDelegate, AS
             finish(.failure(ServerError.appleFailed))
             return
         }
-        finish(.success(token))
+        let code = credential.authorizationCode.flatMap { String(data: $0, encoding: .utf8) }
+        finish(.success(AppleCredential(identityToken: token, authorizationCode: code)))
     }
 
     func authorizationController(controller: ASAuthorizationController, didCompleteWithError error: Error) {
@@ -169,8 +176,10 @@ final class ServerAPI: FutureYouAPI, RemoteAudio {
         }
         #endif
 
-        let identity = try await AppleSignIn.identityToken()
-        try store(session: await send("POST", "/auth/apple", json: ["identityToken": identity], signedIn: false))
+        let apple = try await AppleSignIn.credential()
+        var body: [String: Any] = ["identityToken": apple.identityToken]
+        if let code = apple.authorizationCode { body["authorizationCode"] = code }
+        try store(session: await send("POST", "/auth/apple", json: body, signedIn: false))
     }
 
     private func store(session data: Data) throws {

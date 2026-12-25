@@ -1,6 +1,7 @@
 import { randomUUID, timingSafeEqual } from "node:crypto";
 import Fastify, { type FastifyInstance, type FastifyReply } from "fastify";
 import { z } from "zod";
+import { appleRevocationConfigured, exchangeAppleCode, revokeAppleToken } from "./apple.ts";
 import { issueSession, readSession, verifyAppleToken } from "./auth.ts";
 import { config } from "./config.ts";
 import { addDays, localDay, localMinutes, lostStreak, messageMinutes, streak, trainingStreak, weekdayIndex } from "./day.ts";
@@ -183,13 +184,25 @@ export async function buildApp(db: DB, options: { logger?: boolean; now?: () => 
   }
 
   app.post("/auth/apple", async (request, reply) => {
-    const body = z.object({ identityToken: z.string().min(20) }).safeParse(request.body);
+    const body = z.object({ identityToken: z.string().min(20), authorizationCode: z.string().min(1).max(2000).optional() }).safeParse(request.body);
     if (!body.success) return fail(reply, 400, "invalid_request");
+    let appleSub: string;
     try {
-      return await signIn(await verifyAppleToken(body.data.identityToken));
+      appleSub = await verifyAppleToken(body.data.identityToken);
     } catch {
       return fail(reply, 401, "apple_token_rejected");
     }
+    const session = await signIn(appleSub);
+    if (body.data.authorizationCode && appleRevocationConfigured()) {
+      // Only needed when the account is deleted, so a problem here never stops someone signing in.
+      try {
+        const refreshToken = await exchangeAppleCode(body.data.authorizationCode, appleSub);
+        await db.query("update users set apple_refresh_token = $2 where id = $1", [session.userId, refreshToken]);
+      } catch (error) {
+        app.log.warn(`Apple code exchange failed: ${error instanceof Error ? error.message : "unknown"}`);
+      }
+    }
+    return session;
   });
 
   // For testing on your own computer only. Off unless DEV_LOGIN=1, and never on in production.
@@ -582,6 +595,13 @@ export async function buildApp(db: DB, options: { logger?: boolean; now?: () => 
       if (rows[0]?.voice_id && voiceConfigured()) {
         const removed = await removeVoice(rows[0].voice_id).then(() => true, () => false);
         if (!removed) return fail(reply, 502, "voice_removal_failed");
+      }
+      const apple = await db.query<{ apple_refresh_token: string | null }>("select apple_refresh_token from users where id = $1", [request.userId]);
+      if (apple[0]?.apple_refresh_token && appleRevocationConfigured()) {
+        // If Apple can't be reached the account is still deleted: the person asked for their data to go.
+        await revokeAppleToken(apple[0].apple_refresh_token).catch((error: unknown) =>
+          app.log.warn(`Apple access was not cancelled: ${error instanceof Error ? error.message : "unknown"}`),
+        );
       }
       // Everything else belongs to the user row and goes with it.
       await db.query("delete from users where id = $1", [request.userId]);
