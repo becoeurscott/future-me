@@ -35,7 +35,8 @@ struct MainView: View {
     }
 
     private var screenChange: AnyTransition {
-        reduceMotion ? .opacity : .asymmetric(insertion: .opacity.combined(with: .offset(y: 14)), removal: .opacity)
+        // Screens cross-fade; each screen's components then arrive one by one (see Motion.swift).
+        reduceMotion ? .opacity : .asymmetric(insertion: .opacity, removal: .opacity.combined(with: .scale(scale: 0.98)))
     }
 
     var body: some View {
@@ -149,6 +150,7 @@ struct HomeView: View {
                         if let lost = app.lostStreak { restoreCard(length: lost.length, days: lost.days.count) }
                         actions
                         AILabel(line: app.profile.voiceLine, isPreview: app.player.usesSystemVoice)
+                            .arrive(11, .fade)
                     } else {
                         waiting
                     }
@@ -183,6 +185,7 @@ struct HomeView: View {
         VStack(alignment: .leading, spacing: 14) {
             HStack(spacing: 12) {
                 IconDot(icon: "flame.fill", tint: Theme.amber, size: 40)
+                    .symbolEffect(.pulse)
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Your \(length)-day streak can come back").font(.fy(15, .semibold))
                     Text(days == 1 ? "Yesterday slipped by. It happens." : "A couple of days slipped by. It happens.")
@@ -201,6 +204,8 @@ struct HomeView: View {
             }
         }
         .card(padding: 18)
+        .arrive(8)
+        .transition(.scale(scale: 0.92).combined(with: .opacity))
     }
 
     /// Under the aura: the time left today before the message is heard, then when the next one comes.
@@ -233,8 +238,11 @@ struct HomeView: View {
     private var streakBadge: some View {
         HStack(spacing: 4) {
             Image(systemName: "flame.fill").font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.accent)
+                .symbolEffect(.bounce, options: .nonRepeating, value: app.streak)
             Text("\(app.streak)").font(.fy(15, .semibold)).monospacedDigit()
+                .contentTransition(.numericText(value: Double(app.streak)))
         }
+        .animation(Motion.pop, value: app.streak)
         .padding(.horizontal, 12)
         .frame(height: 44)
         .background(Theme.card, in: Capsule())
@@ -250,17 +258,22 @@ struct HomeView: View {
                             hint: message.listened ? "Done for now" : "Tap to hear",
                             situation: message.situation, locked: message.listened)
                 Chip(icon: "flame.fill", title: "Streak", value: "\(app.streak) days")
+                    .arrive(4, .pop).floating(0)
                     .offset(x: -8, y: -132)
                 Chip(icon: "checkmark", title: "This week", value: "\(app.weekTrained) of \(app.weekPlanned)")
+                    .arrive(5, .pop).floating(1)
                     .offset(x: 118, y: -36)
                 Chip(icon: message.situation.icon, title: "Today", value: shortSituation(message.situation))
+                    .arrive(6, .pop).floating(2)
                     .offset(x: -118, y: 44)
                 Chip(icon: "sparkles", title: app.profile.speaker.title, value: message.listened ? "Heard" : "Ready")
+                    .arrive(7, .pop).floating(3)
                     .offset(x: 26, y: 132)
             }
             .frame(height: 300)
 
             timing(message)
+                .arrive(7, .fade)
 
             // The words stay hidden until the message has been heard to the end.
             if message.listened {
@@ -276,8 +289,10 @@ struct HomeView: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 .card(padding: 20)
+                .transition(.opacity.combined(with: .offset(y: 18)))
             }
         }
+        .animation(Motion.arrive, value: message.listened)
     }
 
     private func shortSituation(_ situation: Situation) -> String {
@@ -293,13 +308,17 @@ struct HomeView: View {
             HStack(spacing: 10) {
                 if app.todayCheckIn?.trained == true {
                     PillButton(title: "Done today", icon: "checkmark", kind: .accent, expand: true) { showCheckIn = true }
+                        .transition(.scale(scale: 0.85).combined(with: .opacity))
                 } else {
                     PillButton(title: "I did it", icon: "checkmark", expand: true) {
-                        withAnimation(.snappy) { app.logDidIt() }
+                        withAnimation(Motion.pop) { app.logDidIt() }
                     }
+                    .transition(.scale(scale: 0.85).combined(with: .opacity))
                 }
                 PillButton(title: "I'm struggling", kind: .light, expand: true) { showStruggle = true }
             }
+            .sensoryFeedback(.success, trigger: app.todayCheckIn?.trained == true)
+            .arrive(9, .lift)
 
             Button {
                 showCheckIn = true
@@ -322,6 +341,7 @@ struct HomeView: View {
             .shadow(color: .black.opacity(0.05), radius: 12, y: 5)
             }
             .buttonStyle(PressStyle())
+            .arrive(10, .slide)
         }
     }
 
@@ -329,9 +349,12 @@ struct HomeView: View {
         VStack(spacing: 16) {
             ZStack {
                 OrbitRings(progress: 1, spinning: true).frame(width: 220, height: 220)
+                    .arrive(1, .fade)
                 Orb().frame(width: 108, height: 108)
+                    .arrive(2, .pop)
             }
             Text("Getting today's message ready").font(.fy(15, .medium))
+                .arrive(3)
         }
         .frame(maxWidth: .infinity)
         .padding(.vertical, 20)
@@ -345,18 +368,21 @@ struct HomeView: View {
                 Text("\(app.weekTrained) of \(app.weekPlanned) workouts").font(.fy(13)).foregroundStyle(Theme.inkSoft)
             }
             HStack(spacing: 0) {
-                ForEach(Day.currentWeek(), id: \.self) { day in
+                ForEach(Array(Day.currentWeek().enumerated()), id: \.element) { index, day in
                     VStack(spacing: 8) {
                         Text(String(Day.shortNames[Day.index(of: day) - 1].prefix(1)))
                             .font(.fy(12, Day.same(day, Date()) ? .bold : .regular))
                             .foregroundStyle(Day.same(day, Date()) ? Theme.ink : Theme.inkSoft)
                         DayMark(state: app.state(of: day), size: 26)
+                            // The week's marks pop in one after another.
+                            .arrive(12 + Double(index) * 0.5, .pop)
                     }
                     .frame(maxWidth: .infinity)
                 }
             }
         }
         .card(padding: 20)
+        .arrive(11)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("This week: \(app.weekTrained) of \(app.weekPlanned) workouts")
     }
@@ -372,7 +398,9 @@ struct DayMark: View {
             switch state {
             case .trained:
                 Circle().fill(Theme.accent)
+                    .transition(.scale(scale: 0.3).combined(with: .opacity))
                 Image(systemName: "checkmark").font(.system(size: size * 0.4, weight: .bold)).foregroundStyle(Theme.ink)
+                    .transition(.scale(scale: 0.1).combined(with: .opacity))
             case .missed:
                 Circle().strokeBorder(Theme.inkSoft, style: StrokeStyle(lineWidth: 1.5, dash: [3, 3]))
             case .upcoming:
@@ -382,6 +410,8 @@ struct DayMark: View {
             }
         }
         .frame(width: size, height: size)
+        // A day fills in with a pop the moment it is marked done.
+        .animation(Motion.pop, value: state)
     }
 }
 
@@ -409,7 +439,9 @@ struct StruggleView: View {
                         CaptionText(text: message.script,
                                     spoken: app.player.isCurrent(message.id) ? app.player.spokenRange : nil)
                             .card(padding: 22)
+                            .arrive(1)
                         AILabel(line: app.profile.voiceLine, isPreview: app.player.usesSystemVoice)
+                            .arrive(2, .fade)
                     } else if limitReached {
                         VStack(alignment: .leading, spacing: 10) {
                             Text("You've had both extra messages today").font(.fy(20, .medium))
@@ -417,13 +449,18 @@ struct StruggleView: View {
                                 .font(.fy(15)).foregroundStyle(Theme.inkSoft)
                         }
                         .card(padding: 22)
+                        .arrive(0)
                     } else {
                         ZStack {
                             OrbitRings(progress: 1, spinning: true).frame(width: 220, height: 220)
+                                .arrive(0, .fade)
                             Orb().frame(width: 108, height: 108)
+                                .arrive(1, .pop)
                         }
                         Text("Writing a message for this moment").font(.fy(15, .medium))
+                            .arrive(2)
                         Text("This takes less than a minute.").font(.fy(13)).foregroundStyle(Theme.inkSoft)
+                            .arrive(3, .fade)
                     }
 
                     Text("\(app.onDemandLeft) of 2 extra messages left today")
@@ -439,10 +476,10 @@ struct StruggleView: View {
             app.player.stop()
             do {
                 let new = try await app.requestStrugglingMessage()
-                message = new
+                withAnimation(Motion.arrive) { message = new }
                 app.player.toggle(id: new.id, text: new.script, situation: new.situation)
             } catch {
-                limitReached = true
+                withAnimation(Motion.arrive) { limitReached = true }
             }
         }
         .onDisappear { app.player.stop() }
@@ -499,14 +536,17 @@ struct CheckInView: View {
             if !saved {
                 PillButton(title: "Save check-in", icon: "checkmark") {
                     app.save(CheckIn(trained: trained ?? false, feeling: feeling, obstacle: obstacle))
-                    withAnimation(.snappy) { saved = true }
+                    withAnimation(Motion.arrive) { saved = true }
                 }
                 .disabled(trained == nil || feeling == nil || obstacle == nil)
                 .padding(.bottom, 12)
+                .arrive(4, .lift)
+                .transition(.opacity.combined(with: .offset(y: 20)))
             }
         }
         .background(Theme.bg.ignoresSafeArea())
         .foregroundStyle(Theme.ink)
+        .sensoryFeedback(.success, trigger: saved)
         .onAppear {
             if let today = app.todayCheckIn {
                 trained = today.trained
@@ -519,6 +559,7 @@ struct CheckInView: View {
     private var savedCard: some View {
         VStack(alignment: .leading, spacing: 12) {
             IconDot(icon: "checkmark", tint: Theme.green, size: 44)
+                .arrive(2, .pop)
             Text("Saved").font(.fy(26, .medium)).tracking(-0.5)
             Text(trained == true
                  ? "Tomorrow's message will know you showed up today."
@@ -528,6 +569,7 @@ struct CheckInView: View {
             PillButton(title: "Done", action: { dismiss() }).padding(.top, 6)
         }
         .card(padding: 22)
+        .transition(.scale(scale: 0.92).combined(with: .opacity))
     }
 
     private func question<Content: View>(_ number: Int, _ title: String,
@@ -544,6 +586,7 @@ struct CheckInView: View {
             content()
         }
         .card(padding: 20)
+        .arrive(Double(number - 1))
     }
 
     private func choice(_ title: String, icon: String? = nil, selected: Bool, action: @escaping () -> Void) -> some View {
@@ -556,8 +599,11 @@ struct CheckInView: View {
             .padding(.horizontal, 16)
             .frame(height: 44)
             .background(selected ? Theme.ink : Theme.surface, in: Capsule())
+            .scaleEffect(selected ? 1.04 : 1)
+            .animation(Motion.select, value: selected)
         }
         .buttonStyle(PressStyle())
+        .sensoryFeedback(.selection, trigger: selected)
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
 }

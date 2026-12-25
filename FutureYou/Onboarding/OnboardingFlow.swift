@@ -19,7 +19,8 @@ struct OnboardingFlow: View {
     var body: some View {
         screen
             .id(step)
-            .transition(.asymmetric(insertion: .opacity.combined(with: .offset(y: 14)), removal: .opacity))
+            // The old screen fades back; the new one's components arrive one by one (see Motion.swift).
+            .transition(.asymmetric(insertion: .opacity, removal: .opacity.combined(with: .scale(scale: 0.97))))
             .onAppear(perform: applyDebugStep)
     }
 
@@ -169,6 +170,7 @@ struct StepScaffold<Content: View, Footer: View>: View {
                 .padding(.horizontal, 20)
                 .padding(.top, 8)
                 .padding(.bottom, 10)
+                .arrive(5, .lift)
         }
     }
 }
@@ -185,18 +187,22 @@ struct SplashView: View {
 
             ZStack {
                 OrbitRings(progress: 1, spinning: true).frame(width: 220, height: 220)
+                    .arrive(0, .fade)
                 Orb().frame(width: 108, height: 108)
+                    .arrive(1, .pop)
             }
 
             Text("Future You")
                 .font(.fy(38, .medium))
                 .tracking(-1)
                 .padding(.top, 34)
+                .arrive(3)
             Text("Hear from the person you are becoming.")
                 .font(.fy(16))
                 .foregroundStyle(Theme.inkSoft)
                 .multilineTextAlignment(.center)
                 .padding(.top, 8)
+                .arrive(4)
 
             Spacer()
 
@@ -208,6 +214,7 @@ struct SplashView: View {
                     .foregroundStyle(Theme.inkSoft)
             }
             .padding(.bottom, 40)
+            .arrive(6, .fade)
         }
         .padding(.horizontal, 32)
         .task {
@@ -256,6 +263,7 @@ struct WelcomeView: View {
             }
             .tabViewStyle(.page(indexDisplayMode: .never))
             .frame(height: 176)
+            .arrive(3)
 
             HStack(spacing: 6) {
                 ForEach(cards.indices, id: \.self) { index in
@@ -266,10 +274,12 @@ struct WelcomeView: View {
             }
             .animation(.snappy, value: page)
             .accessibilityHidden(true)
+            .arrive(4, .fade)
 
             PillButton(title: "Get started", icon: "arrow.right", action: onNext)
                 .padding(.top, 22)
                 .padding(.bottom, 10)
+                .arrive(5, .lift)
         }
     }
 
@@ -298,11 +308,12 @@ struct GoalView: View {
                 BigHeading(title: "What are you working toward?",
                            detail: "Pick one. Your messages will be about this.")
                 VStack(spacing: 12) {
-                    ForEach(GoalType.allCases) { goal in
+                    ForEach(Array(GoalType.allCases.enumerated()), id: \.element.id) { index, goal in
                         OptionRow(icon: goal.icon, tint: goal.tint, title: goal.title,
                                   subtitle: goal.subtitle, selected: profile.goal == goal) {
                             profile.goal = goal
                         }
+                        .arrive(3 + Double(index), .slide)
                     }
                 }
             }
@@ -354,8 +365,14 @@ struct WhyView: View {
                 .accessibilityLabel(label)
         }
         .card(padding: 20)
+        // The card being typed in gets an outline.
+        .overlay(RoundedRectangle(cornerRadius: 26, style: .continuous)
+            .strokeBorder(Theme.ink, lineWidth: 1.5)
+            .opacity(focus == id ? 1 : 0))
+        .animation(Motion.select, value: focus)
         .contentShape(Rectangle())
         .onTapGesture { focus = id }
+        .arrive(Double(id) + 2)
     }
 }
 
@@ -381,6 +398,7 @@ struct ScheduleView: View {
                                 profile.trainingDays.insert(day)
                             }
                         }
+                        .arrive(3 + Double(day) * 0.35, .pop)
                     }
                 }
 
@@ -396,20 +414,25 @@ struct ScheduleView: View {
                             .font(.fy(54, .medium))
                             .tracking(-2)
                             .contentTransition(.numericText())
+                            .animation(Motion.select, value: profile.messageTimeText)
                         Spacer()
                         Text("\(profile.trainingDays.count) training days")
                             .font(.fy(14))
                             .foregroundStyle(Theme.inkSoft)
+                            .contentTransition(.numericText())
+                            .animation(Motion.select, value: profile.trainingDays.count)
                     }
                     TickBars(values: TickBars.wave(48), lit: dayFraction, height: 30)
                 }
                 .card(padding: 20)
+                .arrive(6)
 
                 VStack(alignment: .leading, spacing: 12) {
                     HStack {
                         Text("Messages a day").font(.fy(15, .semibold))
                         Spacer()
                         Text(times).font(.fy(13)).foregroundStyle(Theme.inkSoft)
+                            .contentTransition(.opacity)
                     }
                     HStack(spacing: 8) {
                         ForEach(1...3, id: \.self) { count in
@@ -429,6 +452,7 @@ struct ScheduleView: View {
                     }
                 }
                 .card(padding: 20)
+                .arrive(7)
             }
         } footer: {
             PillButton(title: "Continue", icon: "arrow.right", action: onNext)
@@ -479,9 +503,11 @@ struct AccountView: View {
                         .submitLabel(.done)
                 }
                 .card(padding: 20)
+                .arrive(3)
 
                 CheckRow(text: "I am 18 or older.", isOn: $profile.isAdult)
                     .card(padding: 16)
+                    .arrive(4)
             }
         } footer: {
             VStack(spacing: 10) {

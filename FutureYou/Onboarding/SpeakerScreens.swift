@@ -20,11 +20,13 @@ struct SpeakerView: View {
                               selected: profile.speaker.kind == .futureMe) {
                         profile.speaker.kind = .futureMe
                     }
+                    .arrive(3, .slide)
                     OptionRow(icon: "heart.fill", tint: Theme.rose, title: "Someone who believes in me",
                               subtitle: "A parent, a coach, a friend. You describe them.",
                               selected: profile.speaker.kind == .someone) {
                         profile.speaker.kind = .someone
                     }
+                    .arrive(4, .slide)
                 }
 
                 Toggle(isOn: $profile.faith) {
@@ -41,6 +43,7 @@ struct SpeakerView: View {
                 }
                 .tint(Theme.accent)
                 .card(padding: 16)
+                .arrive(5)
             }
         } footer: {
             PillButton(title: "Continue", icon: "arrow.right", action: onNext)
@@ -94,9 +97,11 @@ struct DescribeView: View {
                                 .buttonStyle(PressStyle())
                             }
                         }
+                        .animation(Motion.select, value: profile.speaker.name)
                     }
                 }
                 .card(padding: 20)
+                .arrive(3)
 
                 VStack(alignment: .leading, spacing: 10) {
                     Text("How do they talk to you?").font(.fy(15, .semibold))
@@ -112,13 +117,19 @@ struct DescribeView: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 .card(padding: 20)
+                .overlay(RoundedRectangle(cornerRadius: 26, style: .continuous)
+                    .strokeBorder(Theme.ink, lineWidth: 1.5)
+                    .opacity(focus == 2 ? 1 : 0))
+                .animation(Motion.select, value: focus)
                 .contentShape(Rectangle())
                 .onTapGesture { focus = 2 }
+                .arrive(4)
 
                 Label("Written and spoken by AI in their style. It is not really them.", systemImage: "info.circle")
                     .font(.fy(12, .medium))
                     .foregroundStyle(Theme.inkSoft)
                     .frame(maxWidth: .infinity, alignment: .leading)
+                    .arrive(5, .fade)
             }
         } footer: {
             PillButton(title: "Continue", icon: "arrow.right") {
@@ -162,6 +173,7 @@ struct VoicePickView: View {
 
                 if loading {
                     ProgressView().frame(maxWidth: .infinity, minHeight: 120)
+                        .transition(.opacity)
                 }
                 if let problem {
                     Label(problem, systemImage: "exclamationmark.circle.fill")
@@ -170,8 +182,9 @@ struct VoicePickView: View {
                         .fixedSize(horizontal: false, vertical: true)
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
-                ForEach(options) { option in
+                ForEach(Array(options.enumerated()), id: \.element.id) { index, option in
                     row(option)
+                        .arrive(Double(min(index, 8)) * 0.8)
                 }
                 if options.first?.isSystem == true {
                     Text("Preview build: these are the phone's built-in voices. The ElevenLabs voices appear here once a key is added.")
@@ -217,6 +230,7 @@ struct VoicePickView: View {
                     Spacer(minLength: 0)
                     Image(systemName: selected ? "checkmark.circle.fill" : "circle")
                         .font(.system(size: 22))
+                        .contentTransition(.symbolEffect(.replace))
                         .foregroundStyle(selected ? Theme.accent : Theme.track)
                 }
                 .frame(minHeight: 44)
@@ -226,10 +240,16 @@ struct VoicePickView: View {
             .accessibilityAddTraits(selected ? .isSelected : [])
         }
         .card(padding: 14)
+        // The chosen voice gets an outline.
+        .overlay(RoundedRectangle(cornerRadius: 26, style: .continuous)
+            .strokeBorder(Theme.ink, lineWidth: 1.5)
+            .opacity(selected ? 1 : 0))
+        .animation(Motion.select, value: selected)
+        .sensoryFeedback(.selection, trigger: selected)
     }
 
     private func load() async {
-        defer { loading = false }
+        defer { withAnimation(.easeOut(duration: 0.2)) { loading = false } }
         guard let voice = ElevenLabsVoice.configured else {
             options = VoiceOption.systemVoices
             return
@@ -292,17 +312,22 @@ struct TalkView: View {
                             Circle()
                                 .fill(active ? Theme.accent : Theme.track)
                                 .frame(width: 7, height: 7)
+                                .scaleEffect(active ? 1.6 : 1)
                                 .padding(.top, 7)
                             Text(ScriptLibrary.talkPrompts[index])
                                 .font(.fy(15, active ? .semibold : .regular))
                                 .foregroundStyle(active || !recorder.isRecording ? Theme.ink : Theme.inkSoft)
                                 .fixedSize(horizontal: false, vertical: true)
                         }
+                        // The prompt to think about next lights up as the recording moves on.
+                        .animation(Motion.select, value: active)
+                        .animation(Motion.select, value: recorder.isRecording)
                     }
                 }
                 .card(padding: 20)
+                .arrive(1)
 
-                meter
+                meter.arrive(2)
             }
         } footer: {
             controls
@@ -317,7 +342,7 @@ struct TalkView: View {
         VStack(alignment: .leading, spacing: 14) {
             HStack(alignment: .firstTextBaseline, spacing: 6) {
                 if recorder.isRecording {
-                    Circle().fill(Theme.rose).frame(width: 9, height: 9)
+                    Circle().fill(Theme.rose).frame(width: 9, height: 9).blinking()
                     Text("Recording").font(.fy(13, .semibold))
                 } else {
                     Text(ready ? "Recorded" : "Ready").font(.fy(13, .semibold))
@@ -340,6 +365,8 @@ struct TalkView: View {
                 .font(.fy(13, .medium))
                 .foregroundStyle(status.warning ? Theme.accentDeep : Theme.inkSoft)
                 .fixedSize(horizontal: false, vertical: true)
+                .contentTransition(.opacity)
+                .animation(.easeOut(duration: 0.2), value: status.text)
 
             if recorder.permissionDenied, let url = URL(string: UIApplication.openSettingsURLString) {
                 Link("Open Settings", destination: url)
@@ -354,30 +381,47 @@ struct TalkView: View {
         VStack(spacing: 2) {
             if ready {
                 PillButton(title: "Use this recording", icon: "arrow.right") { onDone(file) }
+                    .transition(.scale(scale: 0.9).combined(with: .opacity))
                 TextLink(title: "Start over", action: startOver)
+                    .transition(.opacity)
             } else {
                 Button(action: toggle) {
                     ZStack {
+                        // A ring keeps spreading out from the button while the microphone is live.
+                        if recorder.isRecording {
+                            PulseRing().frame(width: 84, height: 84).transition(.opacity)
+                        }
                         Circle().fill(Theme.card).frame(width: 84, height: 84).softShadow()
                         if recorder.isRecording {
                             RoundedRectangle(cornerRadius: 7, style: .continuous)
                                 .fill(Theme.accent).frame(width: 28, height: 28)
+                                .transition(.scale(scale: 0.3).combined(with: .opacity))
                         } else {
-                            Circle().fill(Theme.accent).frame(width: 62, height: 62)
-                            Image(systemName: "mic.fill").font(.system(size: 22, weight: .semibold))
-                                .foregroundStyle(Theme.ink)
+                            ZStack {
+                                Circle().fill(Theme.accent).frame(width: 62, height: 62)
+                                Image(systemName: "mic.fill").font(.system(size: 22, weight: .semibold))
+                                    .foregroundStyle(Theme.ink)
+                            }
+                            .transition(.scale(scale: 0.3).combined(with: .opacity))
                         }
                     }
+                    .animation(Motion.pop, value: recorder.isRecording)
                 }
                 .buttonStyle(PressStyle())
+                .sensoryFeedback(.impact, trigger: recorder.isRecording)
                 .accessibilityLabel(recorder.isRecording ? "Stop recording" : "Start recording")
+                .transition(.scale(scale: 0.8).combined(with: .opacity))
 
                 Text(recorder.isRecording ? "Tap to stop when you're done" : "A quiet room works best")
                     .font(.fy(13))
                     .foregroundStyle(Theme.inkSoft)
                     .frame(minHeight: 44)
+                    .contentTransition(.opacity)
+                    .animation(.easeOut(duration: 0.2), value: recorder.isRecording)
+                    .transition(.opacity)
             }
         }
+        .animation(Motion.arrive, value: ready)
     }
 
     private var status: (text: String, icon: String, warning: Bool) {

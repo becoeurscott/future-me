@@ -37,7 +37,7 @@ struct SettingsView: View {
 
             ScrollView {
                 VStack(spacing: 14) {
-                    group("Daily message") {
+                    group("Daily message", 1) {
                         HStack(spacing: 14) {
                             IconDot(icon: "alarm.fill", tint: Theme.amber, size: 40)
                             Text("Message time").font(.fy(15, .semibold))
@@ -62,7 +62,7 @@ struct SettingsView: View {
                         row("target", Theme.blue, "Goal", app.profile.goal?.title ?? "Not set") { showGoal = true }
                     }
 
-                    group("Voice") {
+                    group("Voice", 2.5) {
                         if app.profile.speaker.isSomeone {
                             HStack(spacing: 14) {
                                 IconDot(icon: "heart.fill", tint: Theme.rose, size: 40)
@@ -90,7 +90,7 @@ struct SettingsView: View {
                         }
                     }
 
-                    group("Account") {
+                    group("Account", 4) {
                         row("creditcard.fill", Theme.ink, "Subscription", app.subscription.summary) {
                             showSubscription = true
                         }
@@ -143,11 +143,15 @@ struct SettingsView: View {
         Rectangle().fill(Theme.hairline).frame(height: 1).padding(.leading, 54)
     }
 
-    private func group<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
+    /// A titled card of rows. `order` is when it arrives on screen.
+    private func group<Content: View>(_ title: String, _ order: Double,
+                                      @ViewBuilder content: () -> Content) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             Text(title).font(.fy(13, .semibold)).foregroundStyle(Theme.inkSoft).padding(.leading, 6)
+                .arrive(order, .fade)
             VStack(spacing: 8) { content() }
                 .card(padding: 14, radius: 28)
+                .arrive(order + 0.5)
         }
     }
 
@@ -185,11 +189,12 @@ private struct GoalSheet: View {
             .padding(.top, 10)
 
             VStack(spacing: 12) {
-                ForEach(GoalType.allCases) { goal in
+                ForEach(Array(GoalType.allCases.enumerated()), id: \.element.id) { index, goal in
                     OptionRow(icon: goal.icon, tint: goal.tint, title: goal.title,
                               subtitle: goal.subtitle, selected: app.profile.goal == goal) {
                         app.update { $0.goal = goal }
                     }
+                    .arrive(1 + Double(index), .slide)
                 }
             }
             .padding(20)
@@ -223,13 +228,15 @@ private struct PrivacySheet: View {
 
             ScrollView {
                 VStack(spacing: 12) {
-                    ForEach(items, id: \.0) { item in
+                    ForEach(items.indices, id: \.self) { index in
+                        let item = items[index]
                         VStack(alignment: .leading, spacing: 6) {
                             Text(item.0).font(.fy(15, .semibold))
                             Text(item.1).font(.fy(14)).foregroundStyle(Theme.inkSoft)
                                 .fixedSize(horizontal: false, vertical: true)
                         }
                         .card(padding: 18)
+                        .arrive(1 + Double(index))
                     }
                 }
                 .padding(20)
@@ -273,22 +280,31 @@ private struct VoiceSetupCover: View {
                 VStack(spacing: 18) {
                     ZStack {
                         OrbitRings(progress: 1, spinning: true).frame(width: 220, height: 220)
+                            .arrive(0, .fade)
                         Orb().frame(width: 108, height: 108)
+                            .arrive(1, .pop)
                     }
                     if let problem {
                         Text(problem)
                             .font(.fy(15, .medium))
                             .multilineTextAlignment(.center)
                             .padding(.horizontal, 28)
+                            .arrive(0)
                         PillButton(title: "Close") { dismiss() }
+                            .arrive(1, .lift)
                     } else {
                         Text("Creating your voice").font(.fy(18, .medium))
+                            .arrive(2)
                         Text("This takes a few seconds.").font(.fy(14)).foregroundStyle(Theme.inkSoft)
+                            .arrive(3, .fade)
                     }
                 }
+                .transition(.opacity)
             }
         }
         .foregroundStyle(Theme.ink)
+        .animation(.easeOut(duration: 0.3), value: step)
+        .animation(Motion.arrive, value: problem)
     }
 }
 
@@ -314,16 +330,20 @@ struct SupportView: View {
 
                     resource("phone.fill", Theme.green, "Call or text 988",
                              "Suicide and Crisis Lifeline in the US. Free, any time.", "tel:988")
+                        .arrive(3, .slide)
                     resource("cross.case.fill", Theme.rose, "Call 112",
                              "Emergency services across Europe.", "tel:112")
+                        .arrive(4, .slide)
                     resource("globe", Theme.blue, "Find a helpline near you",
                              "findahelpline.com lists free support lines by country, including for eating concerns.",
                              "https://findahelpline.com")
+                        .arrive(5, .slide)
 
                     Text("If you are in immediate danger, call your local emergency number now.")
                         .font(.fy(13)).foregroundStyle(Theme.inkSoft)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(.top, 4)
+                        .arrive(6, .fade)
                 }
                 .padding(.horizontal, 20)
                 .padding(.top, 22)
@@ -332,6 +352,7 @@ struct SupportView: View {
 
             PillButton(title: "Back to the app", kind: .light) { dismiss() }
                 .padding(.bottom, 12)
+                .arrive(7, .lift)
         }
         .background(Theme.bg.ignoresSafeArea())
         .foregroundStyle(Theme.ink)

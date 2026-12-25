@@ -5,9 +5,9 @@ import SwiftUI
 struct PressStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .scaleEffect(configuration.isPressed ? 0.97 : 1)
+            .scaleEffect(configuration.isPressed ? 0.96 : 1)
             .opacity(configuration.isPressed ? 0.88 : 1)
-            .animation(.easeOut(duration: 0.15), value: configuration.isPressed)
+            .animation(Motion.press, value: configuration.isPressed)
     }
 }
 
@@ -27,8 +27,12 @@ struct PillButton: View {
             HStack(spacing: 8) {
                 if let icon {
                     Image(systemName: icon).font(.system(size: 14, weight: .semibold))
+                        // The icon bounces once when the button becomes usable.
+                        .symbolEffect(.bounce, options: .nonRepeating, value: isEnabled)
+                        .contentTransition(.symbolEffect(.replace))
                 }
                 Text(title).font(.fy(15, .semibold)).lineLimit(1).minimumScaleFactor(0.8)
+                    .contentTransition(.opacity)
             }
             .foregroundStyle(kind == .dark ? Color.white : Theme.ink)
             .padding(.horizontal, 24)
@@ -38,6 +42,9 @@ struct PillButton: View {
             .compositingGroup()
             .shadow(color: .black.opacity(kind == .light ? 0.06 : 0.16), radius: 10, y: 5)
             .opacity(isEnabled ? 1 : 0.38)
+            .animation(.easeOut(duration: 0.2), value: isEnabled)
+            .animation(Motion.select, value: title)
+            .animation(Motion.select, value: kind)
         }
         .buttonStyle(PressStyle())
     }
@@ -62,10 +69,13 @@ struct CircleButton: View {
         Button(action: action) {
             Image(systemName: icon)
                 .font(.system(size: size * 0.38, weight: .medium))
+                .contentTransition(.symbolEffect(.replace))
                 .foregroundStyle(filled ? Color.white : Theme.ink)
                 .frame(width: size, height: size)
                 .background(filled ? Theme.ink : Theme.card, in: Circle())
                 .softShadow()
+                .animation(Motion.select, value: icon)
+                .animation(Motion.select, value: filled)
         }
         .buttonStyle(PressStyle())
         .accessibilityLabel(label)
@@ -112,11 +122,12 @@ struct ScreenHeader<Leading: View, Trailing: View>: View {
             .lineLimit(1)
             .accessibilityElement(children: .combine)
             .accessibilityAddTraits(.isHeader)
+            .arrive(0, .drop)
 
             HStack {
-                leading()
+                leading().arrive(0.5, .pop)
                 Spacer()
-                trailing()
+                trailing().arrive(1, .pop)
             }
         }
         .frame(height: 48)
@@ -146,10 +157,13 @@ struct IconDot: View {
     let icon: String
     let tint: Color
     var size: CGFloat = 46
+    /// Each change makes the icon bounce once.
+    var bounce = 0
 
     var body: some View {
         Image(systemName: icon)
             .font(.system(size: size * 0.4, weight: .semibold))
+            .symbolEffect(.bounce, options: .nonRepeating, value: bounce)
             .foregroundStyle(.white)
             .frame(width: size, height: size)
             .background(tint, in: Circle())
@@ -181,10 +195,14 @@ struct OptionRow: View {
     let selected: Bool
     let action: () -> Void
 
+    /// Counts each time this row is picked, so its icon bounces once.
+    @State private var picks = 0
+
     var body: some View {
         Button(action: action) {
             HStack(spacing: 14) {
-                IconDot(icon: icon, tint: tint)
+                IconDot(icon: icon, tint: tint, bounce: picks)
+                    .scaleEffect(selected ? 1.06 : 1)
                 VStack(alignment: .leading, spacing: 3) {
                     Text(title).font(.fy(16, .semibold))
                     Text(subtitle).font(.fy(13)).foregroundStyle(Theme.inkSoft)
@@ -192,9 +210,11 @@ struct OptionRow: View {
                 Spacer(minLength: 8)
                 if selected {
                     TagPill(text: "Selected")
+                        .transition(.scale(scale: 0.5, anchor: .trailing).combined(with: .opacity))
                 } else {
                     Circle().strokeBorder(Theme.track, lineWidth: 1.5).frame(width: 26, height: 26)
                         .padding(.trailing, 6)
+                        .transition(.opacity)
                 }
             }
             .padding(10)
@@ -204,9 +224,14 @@ struct OptionRow: View {
             .overlay(Capsule().strokeBorder(selected ? Theme.ink : .clear, lineWidth: 1.5))
             .compositingGroup()
             .shadow(color: .black.opacity(0.05), radius: 12, y: 5)
+            .animation(Motion.select, value: selected)
         }
         .buttonStyle(PressStyle())
         .accessibilityAddTraits(selected ? .isSelected : [])
+        .onChange(of: selected) { _, now in
+            if now { picks += 1 }
+        }
+        .sensoryFeedback(.selection, trigger: picks)
     }
 }
 
@@ -226,6 +251,8 @@ struct Chip: View {
             VStack(alignment: .leading, spacing: 0) {
                 Text(title).font(.fy(10)).foregroundStyle(Theme.inkSoft)
                 Text(value).font(.fy(12, .semibold))
+                    .contentTransition(.numericText())
+                    .animation(Motion.select, value: value)
             }
         }
         .padding(.leading, 6)
@@ -243,7 +270,7 @@ struct CheckRow: View {
 
     var body: some View {
         Button {
-            isOn.toggle()
+            withAnimation(Motion.pop) { isOn.toggle() }
         } label: {
             HStack(alignment: .top, spacing: 12) {
                 ZStack {
@@ -253,9 +280,11 @@ struct CheckRow: View {
                         .strokeBorder(isOn ? Theme.ink : Theme.inkSoft, lineWidth: 1.5)
                     if isOn {
                         Image(systemName: "checkmark").font(.system(size: 12, weight: .bold)).foregroundStyle(.white)
+                            .transition(.scale(scale: 0.2).combined(with: .opacity))
                     }
                 }
                 .frame(width: 26, height: 26)
+                .scaleEffect(isOn ? 1.08 : 1)
 
                 Text(text)
                     .font(.fy(14, .medium))
@@ -267,6 +296,7 @@ struct CheckRow: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .sensoryFeedback(.selection, trigger: isOn)
         .accessibilityAddTraits(isOn ? .isSelected : [])
     }
 }
@@ -284,10 +314,12 @@ struct DayPill: View {
                 ZStack {
                     if selected {
                         Image(systemName: "checkmark").font(.system(size: 12, weight: .bold))
+                            .transition(.scale(scale: 0.2).combined(with: .opacity))
                     } else if let mark {
                         Text(mark).font(.fy(14, .semibold))
                     } else {
                         Circle().fill(Theme.track).frame(width: 6, height: 6)
+                            .transition(.scale(scale: 0.2).combined(with: .opacity))
                     }
                 }
                 .frame(height: 18)
@@ -297,8 +329,11 @@ struct DayPill: View {
             .frame(height: 72)
             .background(selected ? Theme.ink : Theme.card, in: Capsule())
             .softShadow()
+            .scaleEffect(selected ? 1 : 0.96)
+            .animation(Motion.select, value: selected)
         }
         .buttonStyle(PressStyle())
+        .sensoryFeedback(.selection, trigger: selected)
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
 }
@@ -334,11 +369,13 @@ struct BigHeading: View {
                 .font(.fy(31, .medium))
                 .tracking(-0.7)
                 .fixedSize(horizontal: false, vertical: true)
+                .arrive(1)
             if let detail {
                 Text(detail)
                     .font(.fy(15))
                     .foregroundStyle(Theme.inkSoft)
                     .fixedSize(horizontal: false, vertical: true)
+                    .arrive(2)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)

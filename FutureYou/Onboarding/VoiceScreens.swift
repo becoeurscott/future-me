@@ -42,12 +42,15 @@ struct ConsentView: View {
                             Spacer(minLength: 0)
                         }
                         .accessibilityElement(children: .combine)
+                        .arrive(4 + Double(index) * 0.9, .slide)
                     }
                 }
                 .card(padding: 18)
+                .arrive(3)
 
                 CheckRow(text: "I am 18 or older and I agree to create a copy of my own voice.", isOn: $agreed)
                     .card(padding: 16)
+                    .arrive(7)
             }
         } footer: {
             VStack(spacing: 2) {
@@ -94,12 +97,20 @@ struct BuildingView: View {
             VStack(alignment: .leading, spacing: 0) {
                 HStack(spacing: 8) {
                     Text("Your first message").font(.fy(18, .medium))
-                    Circle().fill(Theme.green).frame(width: 9, height: 9)
+                    // The dot blinks while work is going on and holds steady when it is done.
+                    if done == steps.count {
+                        Circle().fill(Theme.green).frame(width: 9, height: 9)
+                    } else {
+                        Circle().fill(Theme.green).frame(width: 9, height: 9).blinking()
+                    }
                 }
+                .arrive(1)
                 Text(done == steps.count ? "Ready" : "In progress")
                     .font(.fy(12))
                     .foregroundStyle(Theme.inkSoft)
                     .padding(.top, 4)
+                    .contentTransition(.opacity)
+                    .arrive(1.5, .fade)
 
                 HStack(alignment: .firstTextBaseline) {
                     Text("\(percent)%")
@@ -112,9 +123,11 @@ struct BuildingView: View {
                 }
                 .padding(.top, 14)
                 .accessibilityElement(children: .combine)
+                .arrive(2)
 
                 TickBars(values: TickBars.wave(44), lit: done * 44 / steps.count, height: 44)
                     .padding(.top, 6)
+                    .arrive(3, .fade)
 
                 VStack(spacing: 16) {
                     ForEach(steps.indices, id: \.self) { index in
@@ -124,20 +137,25 @@ struct BuildingView: View {
                                 if index < done {
                                     Image(systemName: "checkmark").font(.system(size: 11, weight: .bold))
                                         .foregroundStyle(.white)
+                                        .transition(.scale(scale: 0.2).combined(with: .opacity))
                                 } else if index == done {
                                     ProgressView().controlSize(.small)
+                                        .transition(.opacity)
                                 }
                             }
                             .frame(width: 28, height: 28)
+                            .scaleEffect(index == done ? 1.12 : 1)
                             Text(steps[index])
                                 .font(.fy(15, index <= done ? .semibold : .regular))
                                 .foregroundStyle(index <= done ? Theme.ink : Theme.inkSoft)
                             Spacer()
                         }
+                        .arrive(5 + Double(index) * 0.8, .slide)
                     }
                 }
                 .card(padding: 20)
                 .padding(.top, 30)
+                .arrive(4)
 
                 Spacer()
             }
@@ -182,7 +200,7 @@ struct BuildingView: View {
     }
 
     private func advance() {
-        withAnimation(.snappy) { done = min(done + 1, steps.count) }
+        withAnimation(Motion.pop) { done = min(done + 1, steps.count) }
     }
 }
 
@@ -226,6 +244,7 @@ struct FirstMessageView: View {
                             .fixedSize(horizontal: false, vertical: true)
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .card(padding: 22)
+                            .transition(.opacity.combined(with: .offset(y: 18)))
                     }
 
                     if let note {
@@ -237,16 +256,20 @@ struct FirstMessageView: View {
                     }
 
                     AILabel(line: profile.voiceLine, isPreview: app.player.usesSystemVoice)
+                        .arrive(3, .fade)
 
-                    if profile.voiceMode == .own {
-                        HStack(spacing: 0) {
-                            TextLink(title: "Record again", action: onRerecord)
-                            Text("·").foregroundStyle(Theme.inkSoft)
-                            TextLink(title: "Choose a ready-made voice", action: onChooseVoice)
+                    Group {
+                        if profile.voiceMode == .own {
+                            HStack(spacing: 0) {
+                                TextLink(title: "Record again", action: onRerecord)
+                                Text("·").foregroundStyle(Theme.inkSoft)
+                                TextLink(title: "Choose a ready-made voice", action: onChooseVoice)
+                            }
+                        } else {
+                            TextLink(title: "Choose a different voice", action: onChooseVoice)
                         }
-                    } else {
-                        TextLink(title: "Choose a different voice", action: onChooseVoice)
                     }
+                    .arrive(4, .fade)
                 }
                 .padding(.horizontal, 20)
                 .padding(.top, 10)
@@ -257,10 +280,11 @@ struct FirstMessageView: View {
                        icon: "arrow.right", action: onNext)
                 .padding(.top, 8)
                 .padding(.bottom, 10)
+                .arrive(5, .lift)
         }
         .onChange(of: player.progress) { _, progress in
             if progress >= 1, player.isCurrent(message.id), !heard {
-                withAnimation(.snappy) { heard = true }
+                withAnimation(Motion.arrive) { heard = true }
                 onHeard()
             }
         }

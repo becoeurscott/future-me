@@ -6,6 +6,8 @@ struct HistoryView: View {
     @Environment(AppState.self) private var app
     @State private var favouritesOnly = false
     @State private var open: DailyMessage?
+    /// True once the first rows have arrived, so rows scrolled into view later don't wait their turn.
+    @State private var settled = false
 
     private var items: [DailyMessage] {
         app.history.filter { !favouritesOnly || $0.favourite }
@@ -24,9 +26,11 @@ struct HistoryView: View {
                 filter("Favourites", selected: favouritesOnly) { favouritesOnly = true }
                 Spacer()
                 Text("\(items.count)").font(.fy(13)).foregroundStyle(Theme.inkSoft).monospacedDigit()
+                    .contentTransition(.numericText(value: Double(items.count)))
             }
             .padding(.horizontal, 20)
             .padding(.top, 14)
+            .arrive(1.5, .fade)
 
             ScrollView {
                 LazyVStack(spacing: 12) {
@@ -39,15 +43,25 @@ struct HistoryView: View {
                                 .font(.fy(14)).foregroundStyle(Theme.inkSoft)
                         }
                         .card(padding: 22)
+                        .arrive(2)
+                        .transition(.opacity)
                     }
-                    ForEach(items) { message in
+                    ForEach(Array(items.enumerated()), id: \.element.id) { index, message in
                         row(message)
+                            .arrive(settled ? 0 : 2 + Double(min(index, 8)), .slide)
+                            .transition(.opacity.combined(with: .scale(scale: 0.94)))
                     }
                 }
                 .padding(.horizontal, 20)
                 .padding(.top, 14)
                 .padding(.bottom, 24)
+                // Rows slide closed and open when the filter changes or a favourite is removed.
+                .animation(Motion.select, value: items.map(\.id))
             }
+        }
+        .task {
+            try? await Task.sleep(nanoseconds: 800_000_000)
+            settled = true
         }
         .sheet(item: $open) { MessageSheet(messageID: $0.id) }
     }
@@ -61,8 +75,10 @@ struct HistoryView: View {
                 .frame(height: 44)
                 .background(selected ? Theme.ink : Theme.card, in: Capsule())
                 .softShadow()
+                .animation(Motion.select, value: selected)
         }
         .buttonStyle(PressStyle())
+        .sensoryFeedback(.selection, trigger: selected)
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
@@ -89,11 +105,16 @@ struct HistoryView: View {
             } label: {
                 Image(systemName: message.favourite ? "heart.fill" : "heart")
                     .font(.system(size: 17, weight: .medium))
+                    // The heart fills and bounces when a message is kept.
+                    .contentTransition(.symbolEffect(.replace))
+                    .symbolEffect(.bounce, options: .nonRepeating, value: message.favourite)
                     .foregroundStyle(message.favourite ? Theme.rose : Theme.inkSoft)
                     .frame(width: 44, height: 44)
                     .background(message.favourite ? Theme.rose.opacity(0.1) : Theme.surface, in: Circle())
+                    .animation(Motion.pop, value: message.favourite)
             }
             .buttonStyle(PressStyle())
+            .sensoryFeedback(.selection, trigger: message.favourite)
             .accessibilityLabel(message.favourite ? "Remove from favourites" : "Add to favourites")
         }
         .padding(10)
@@ -144,7 +165,9 @@ struct MessageSheet: View {
                         CaptionText(text: message.script,
                                     spoken: app.player.isCurrent(message.id) ? app.player.spokenRange : nil)
                             .card(padding: 22)
+                            .arrive(2)
                         AILabel(line: app.profile.voiceLine, isPreview: app.player.usesSystemVoice)
+                            .arrive(3, .fade)
                     }
                     .padding(.horizontal, 20)
                     .padding(.vertical, 16)
@@ -178,13 +201,15 @@ struct ProgressScreen: View {
 
             ScrollView {
                 VStack(spacing: 18) {
-                    streak
+                    streak.arrive(1)
                     HStack(spacing: 12) {
-                        stat("Workouts", "\(app.totalWorkouts)", "since you started")
+                        stat("Workouts", "\(app.totalWorkouts)", "since you started", count: app.totalWorkouts)
+                            .arrive(3)
                         stat("This week", "\(app.weekTrained)/\(app.weekPlanned)", "planned days")
+                            .arrive(4)
                     }
-                    calendar
-                    recapCard
+                    calendar.arrive(5)
+                    recapCard.arrive(6)
                 }
                 .padding(.horizontal, 20)
                 .padding(.top, 18)
@@ -204,7 +229,8 @@ struct ProgressScreen: View {
                 .font(.fy(12)).foregroundStyle(Theme.inkSoft).padding(.top, 4)
 
             HStack(alignment: .firstTextBaseline) {
-                Text("\(app.streak)")
+                // The streak counts up from zero each time the screen opens.
+                CountUp(value: app.streak, delay: 0.2)
                     .font(.fy(104, .medium))
                     .tracking(-5)
                     .monospacedDigit()
@@ -238,10 +264,17 @@ struct ProgressScreen: View {
         .accessibilityLabel("Current streak: \(app.streak) days in a row")
     }
 
-    private func stat(_ title: String, _ value: String, _ detail: String) -> some View {
+    private func stat(_ title: String, _ value: String, _ detail: String, count: Int? = nil) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(title).font(.fy(13, .semibold))
-            Text(value).font(.fy(36, .medium)).tracking(-1.2).monospacedDigit()
+            Group {
+                if let count {
+                    CountUp(value: count, delay: 0.3)
+                } else {
+                    Text(value).contentTransition(.numericText())
+                }
+            }
+            .font(.fy(36, .medium)).tracking(-1.2).monospacedDigit()
             Text(detail).font(.fy(12)).foregroundStyle(Theme.inkSoft)
         }
         .card(padding: 18)
@@ -275,6 +308,8 @@ struct ProgressScreen: View {
                                     Capsule().fill(Theme.ink).frame(width: 10, height: 3).offset(y: 7)
                                 }
                             }
+                            // The marks pop in as a wave across the four weeks.
+                            .arrive(6 + Double(week * 7 + day) * 0.18, .pop)
                             .frame(maxWidth: .infinity)
                     }
                 }

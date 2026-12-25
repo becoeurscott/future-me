@@ -26,6 +26,7 @@ struct NotificationsView: View {
                              lit: max(1, (profile.messageHour * 60 + profile.messageMinute) * 48 / 1440), height: 30)
                 }
                 .accessibilityElement(children: .combine)
+                .arrive(3)
 
                 HStack(alignment: .top, spacing: 12) {
                     ZStack {
@@ -46,6 +47,8 @@ struct NotificationsView: View {
                 .card(padding: 14, radius: 22)
                 .accessibilityElement(children: .combine)
                 .accessibilityLabel("Example alert: Your future self left you a message.")
+                // The sample alert drops in last, the way a real one would.
+                .arrive(9, .drop)
             }
         } footer: {
             VStack(spacing: 2) {
@@ -85,7 +88,8 @@ struct PaywallView: View {
                 BigHeading(title: headline)
 
                 VStack(alignment: .leading, spacing: 12) {
-                    ForEach(benefits, id: \.1) { benefit in
+                    ForEach(benefits.indices, id: \.self) { index in
+                        let benefit = benefits[index]
                         HStack(spacing: 12) {
                             Image(systemName: benefit.0)
                                 .font(.system(size: 13, weight: .bold))
@@ -94,13 +98,14 @@ struct PaywallView: View {
                                 .background(Theme.accentWash, in: Circle())
                             Text(benefit.1).font(.fy(15, .medium))
                         }
+                        .arrive(2 + Double(index) * 0.9, .slide)
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
 
                 VStack(spacing: 12) {
-                    planRow(.yearly, tag: "7 days free")
-                    planRow(.weekly, tag: nil)
+                    planRow(.yearly, tag: "7 days free").arrive(5)
+                    planRow(.weekly, tag: nil).arrive(6)
                 }
 
                 Text(terms)
@@ -108,11 +113,16 @@ struct PaywallView: View {
                     .foregroundStyle(Theme.inkSoft)
                     .multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
+                    .contentTransition(.opacity)
+                    .arrive(7, .fade)
 
                 if let notice {
                     Text(notice).font(.fy(13, .medium)).foregroundStyle(Theme.accentDeep)
+                        .transition(.opacity.combined(with: .offset(y: 8)))
                 }
             }
+            .animation(Motion.select, value: plan)
+            .animation(Motion.select, value: notice)
         } footer: {
             VStack(spacing: 0) {
                 PillButton(title: plan == .yearly ? "Start my 7 free days" : "Subscribe for $4.99 a week",
@@ -143,7 +153,10 @@ struct PaywallView: View {
             HStack(spacing: 14) {
                 ZStack {
                     Circle().strokeBorder(selected ? Theme.ink : Theme.inkSoft, lineWidth: 1.5)
-                    if selected { Circle().fill(Theme.ink).padding(5) }
+                    if selected {
+                        Circle().fill(Theme.ink).padding(5)
+                            .transition(.scale(scale: 0.2).combined(with: .opacity))
+                    }
                 }
                 .frame(width: 24, height: 24)
 
@@ -164,8 +177,10 @@ struct PaywallView: View {
                 .strokeBorder(selected ? Theme.ink : .clear, lineWidth: 1.5))
             .compositingGroup()
             .shadow(color: .black.opacity(0.05), radius: 12, y: 5)
+            .scaleEffect(selected ? 1 : 0.98)
         }
         .buttonStyle(PressStyle())
+        .sensoryFeedback(.selection, trigger: selected)
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
 }

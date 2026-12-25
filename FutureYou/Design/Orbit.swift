@@ -64,16 +64,25 @@ struct TickBars: View {
     var height: CGFloat = 40
     var spacing: CGFloat = 3
 
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var grown = false
+
     var body: some View {
         HStack(alignment: .bottom, spacing: spacing) {
             ForEach(values.indices, id: \.self) { index in
                 Capsule()
                     .fill(index < (lit ?? values.count) ? Theme.accent : Theme.track)
                     .frame(maxWidth: .infinity)
-                    .frame(height: max(4, height * values[index]))
+                    .frame(height: grown || reduceMotion ? max(4, height * values[index]) : 4)
+                    // The orange sweeps along the bars when the lit count changes.
+                    .animation(reduceMotion ? nil : .easeOut(duration: 0.22).delay(Double(index % 16) * 0.014), value: lit)
+                    // The bars grow up from the baseline, left to right, when the chart appears.
+                    .animation(reduceMotion ? nil : Motion.pop.delay(Double(index) * 0.012), value: grown)
             }
         }
         .frame(height: height, alignment: .bottom)
+        .animation(reduceMotion ? nil : .linear(duration: 0.1), value: values)
+        .onAppear { grown = true }
         .accessibilityHidden(true)
     }
 
