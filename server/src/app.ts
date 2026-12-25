@@ -1,0 +1,593 @@
+import { randomUUID, timingSafeEqual } from "node:crypto";
+import Fastify, { type FastifyInstance, type FastifyReply } from "fastify";
+import { z } from "zod";
+import { issueSession, readSession, verifyAppleToken } from "./auth.ts";
+import { config } from "./config.ts";
+import { addDays, localDay, localMinutes, lostStreak, messageMinutes, streak, trainingStreak, weekdayIndex } from "./day.ts";
+import type { DB } from "./db.ts";
+import { needsSupport, supportResources } from "./safety.ts";
+import { sampleLine } from "./scripts.ts";
+import { profileSchema, type Profile, type Situation } from "./types.ts";
+import { cloneVoice, listVoices, removeVoice, speak, speechKey, transcribe, voiceConfigured, VoiceError, type VoiceOption } from "./voice.ts";
+import { writeMessage } from "./writer.ts";
+
+declare module "fastify" {
+  interface FastifyRequest {
+    userId: string;
+  }
+}
+
+interface MessageRow {
+  id: string;
+  day: string;
+  slot: number | null;
+  situation: Situation;
+  script: string;
+  theme: string;
+  heard_at: Date | null;
+  heard_day: string | null;
+  favourite: boolean;
+  created_at: Date;
+}
+
+const onDemandPerDay = 2;
+const consentVersion = "2026-12-v2";
+
+/** Builds the HTTP server. The phone talks only to this; the keys for Claude and ElevenLabs stay here. */
+export async function buildApp(db: DB, options: { logger?: boolean; now?: () => Date } = {}): Promise<FastifyInstance> {
+  const app = Fastify({ logger: options.logger ?? false, bodyLimit: 1_000_000 });
+  const now = options.now ?? (() => new Date());
+  app.decorateRequest("userId", "");
+  // Voice recordings arrive as a raw audio body.
+  app.addContentTypeParser(/^(audio\/.+|application\/octet-stream)$/, { parseAs: "buffer", bodyLimit: 30_000_000 }, (_request, body, done) => done(null, body));
+
+  const fail = (reply: FastifyReply, status: number, error: string, extra: Record<string, unknown> = {}) =>
+    reply.code(status).send({ error, ...extra });
+
+  // MARK: Shared lookups
+
+  async function loadProfile(userId: string): Promise<Profile | null> {
+    const rows = await db.query<{ data: unknown }>("select data from profiles where user_id = $1", [userId]);
+    return rows[0] ? profileSchema.parse(rows[0].data) : null;
+  }
+
+  async function saveProfile(userId: string, profile: Profile): Promise<void> {
+    await db.query(
+      "insert into profiles (user_id, data) values ($1, $2::jsonb) on conflict (user_id) do update set data = excluded.data, updated_at = now()",
+      [userId, JSON.stringify(profile)],
+    );
+  }
+
+  /** The user's local day and minute, from the time zone in their profile. */
+  function clock(profile: Profile) {
+    const at = now();
+    return { at, today: localDay(at, profile.timeZone), minutes: localMinutes(at, profile.timeZone) };
+  }
+
+  async function streakDays(userId: string) {
+    const [heard, restored] = await Promise.all([
+      // Only a message heard on its own day counts.
+      db.query<{ day: string }>("select distinct day from messages where user_id = $1 and slot is not null and heard_day = day", [userId]),
+      db.query<{ day: string }>("select day from streak_restores where user_id = $1", [userId]),
+    ]);
+    return { heard: new Set(heard.map((row) => row.day)), restored: new Set(restored.map((row) => row.day)) };
+  }
+
+  async function subscriptionActive(userId: string): Promise<boolean> {
+    const rows = await db.query<{ status: string; expires_at: Date | null }>("select status, expires_at from subscriptions where user_id = $1", [userId]);
+    const row = rows[0];
+    if (!row || row.status === "expired") return false;
+    return !row.expires_at || row.expires_at > now();
+  }
+
+  let voiceList: { at: number; voices: VoiceOption[] } | undefined;
+  /** The ready-made voices, remembered for ten minutes. */
+  async function readyVoices(): Promise<VoiceOption[]> {
+    if (!voiceConfigured()) return [];
+    if (!voiceList || Date.now() - voiceList.at > 600_000) voiceList = { at: Date.now(), voices: await listVoices() };
+    return voiceList.voices;
+  }
+
+  const present = (row: MessageRow) => ({
+    id: row.id,
+    day: row.day,
+    slot: row.slot,
+    situation: row.situation,
+    script: row.script,
+    heardAt: row.heard_at,
+    countsForStreak: row.heard_day !== null && row.heard_day === row.day,
+    favourite: row.favourite,
+    createdAt: row.created_at,
+    audio: `/messages/${row.id}/audio`,
+  });
+
+  const messageColumns = "id, day, slot, situation, script, theme, heard_at, heard_day, favourite, created_at";
+
+  /** Which kind of day today is for this user. */
+  async function situationFor(userId: string, profile: Profile, today: string): Promise<{ situation: Situation; trained: Set<string> }> {
+    const rows = await db.query<{ day: string }>("select day from checkins where user_id = $1 and trained", [userId]);
+    const trained = new Set(rows.map((row) => row.day));
+    if (!profile.trainingDays.includes(weekdayIndex(today))) return { situation: "restDay", trained };
+
+    const first = await db.query<{ day: string }>("select min(day) as day from messages where user_id = $1", [userId]);
+    const started = first[0]?.day ?? today;
+    for (let offset = 1; offset <= 7; offset++) {
+      const day = addDays(today, -offset);
+      if (day < started) break;
+      if (!profile.trainingDays.includes(weekdayIndex(day))) continue;
+      if (!trained.has(day)) return { situation: "afterMiss", trained };
+      break;
+    }
+    return { situation: trainingStreak(trained, profile.trainingDays, today) >= 3 ? "onStreak" : "gymDay", trained };
+  }
+
+  /** Writes one message and stores it. If the same slot was written meanwhile, that one is returned. */
+  async function createMessage(userId: string, profile: Profile, situation: Situation, slot: number | null, today: string, trained: Set<string>): Promise<MessageRow> {
+    const since = addDays(today, -7);
+    const [{ heard, restored }, checkIns, themes, voice, ideas] = await Promise.all([
+      streakDays(userId),
+      db.query<{ day: string; trained: boolean; feeling: string | null; obstacle: string | null }>(
+        "select day, trained, feeling, obstacle from checkins where user_id = $1 and day >= $2 order by day desc",
+        [userId, since],
+      ),
+      db.query<{ theme: string }>("select theme from messages where user_id = $1 and day >= $2 and theme <> ''", [userId, since]),
+      db.query<{ about_me: string }>("select about_me from voices where user_id = $1", [userId]),
+      db.query<{ idea: string }>("select idea from ideas order by random() limit 3"),
+    ]);
+
+    const written = await writeMessage(
+      {
+        profile,
+        situation,
+        slot,
+        aboutMe: voice[0]?.about_me ?? "",
+        listeningStreak: streak(heard, restored, today),
+        trainingStreak: trainingStreak(trained, profile.trainingDays, today),
+        recentCheckIns: checkIns,
+        recentThemes: themes.map((row) => row.theme),
+        ideas: ideas.map((row) => row.idea),
+      },
+      Math.round(Date.parse(`${today}T00:00:00Z`) / 86_400_000) + (slot ?? 0),
+      (note) => app.log.warn(note),
+    );
+
+    const inserted = await db.query<MessageRow>(
+      `insert into messages (id, user_id, day, slot, situation, script, theme, written_by)
+       values ($1, $2, $3, $4, $5, $6, $7, $8) on conflict do nothing returning ${messageColumns}`,
+      [randomUUID(), userId, today, slot, situation, written.script, written.theme, written.writtenBy],
+    );
+    if (inserted[0]) return inserted[0];
+    const existing = await db.query<MessageRow>(`select ${messageColumns} from messages where user_id = $1 and day = $2 and slot = $3`, [userId, today, slot]);
+    return existing[0]!;
+  }
+
+  /** The audio for some words in some voice, made once and kept. */
+  async function audioFor(userId: string, text: string, situation: Situation, voiceId: string): Promise<Buffer> {
+    const key = speechKey(text, situation, voiceId);
+    const cached = await db.query<{ bytes: Uint8Array }>("select bytes from audio where key = $1", [key]);
+    if (cached[0]) return Buffer.from(cached[0].bytes);
+    const bytes = await speak(text, situation, voiceId);
+    await db.query("insert into audio (key, user_id, bytes) values ($1, $2, $3) on conflict (key) do nothing", [key, userId, bytes]);
+    return bytes;
+  }
+
+  // MARK: Open routes
+
+  app.get("/health", async () => ({ ok: true, writer: config.writer.enabled, voice: voiceConfigured() }));
+
+  async function signIn(appleSub: string) {
+    const existing = await db.query<{ id: string }>("select id from users where apple_sub = $1", [appleSub]);
+    const userId = existing[0]?.id ?? randomUUID();
+    if (!existing[0]) await db.query("insert into users (id, apple_sub) values ($1, $2)", [userId, appleSub]);
+    return { token: await issueSession(userId), userId, isNew: !existing[0] };
+  }
+
+  app.post("/auth/apple", async (request, reply) => {
+    const body = z.object({ identityToken: z.string().min(20) }).safeParse(request.body);
+    if (!body.success) return fail(reply, 400, "invalid_request");
+    try {
+      return await signIn(await verifyAppleToken(body.data.identityToken));
+    } catch {
+      return fail(reply, 401, "apple_token_rejected");
+    }
+  });
+
+  // For testing on your own computer only. Off unless DEV_LOGIN=1, and never on in production.
+  app.post("/auth/dev", async (request, reply) => {
+    if (!config.devLogin) return fail(reply, 404, "not_found");
+    const body = z.object({ deviceId: z.string().min(4).max(80) }).safeParse(request.body);
+    if (!body.success) return fail(reply, 400, "invalid_request");
+    return signIn(`dev:${body.data.deviceId}`);
+  });
+
+  // RevenueCat tells us when a subscription starts, renews, is cancelled or ends, and when a
+  // streak restore is bought. It sends the shared secret in the Authorization header.
+  app.post("/webhooks/subscription", async (request, reply) => {
+    const secret = config.revenueCatSecret;
+    if (!secret) return fail(reply, 503, "webhook_not_configured");
+    const given = Buffer.from(String(request.headers.authorization ?? ""));
+    const wanted = Buffer.from(secret);
+    if (given.length !== wanted.length || !timingSafeEqual(given, wanted)) return fail(reply, 401, "unauthorized");
+
+    const body = z
+      .object({
+        event: z.object({
+          id: z.string(),
+          type: z.string(),
+          app_user_id: z.string(),
+          product_id: z.string().nullish(),
+          expiration_at_ms: z.number().nullish(),
+        }),
+      })
+      .safeParse(request.body);
+    if (!body.success) return fail(reply, 400, "invalid_request");
+    const event = body.data.event;
+
+    // Each event is applied once, however many times it is delivered.
+    const fresh = await db.query("insert into webhook_events (id) values ($1) on conflict do nothing returning id", [event.id]);
+    if (fresh.length === 0) return { ok: true, duplicate: true };
+
+    const user = z.uuid().safeParse(event.app_user_id);
+    const known = user.success ? await db.query("select 1 from users where id = $1", [user.data]) : [];
+    if (known.length === 0) return { ok: true, ignored: "unknown_user" };
+
+    const expires = event.expiration_at_ms ? new Date(event.expiration_at_ms) : null;
+    const status: Record<string, string> = {
+      INITIAL_PURCHASE: "active", RENEWAL: "active", UNCANCELLATION: "active", PRODUCT_CHANGE: "active",
+      CANCELLATION: "cancelled", BILLING_ISSUE: "cancelled", EXPIRATION: "expired",
+    };
+    if (event.type === "NON_RENEWING_PURCHASE" && event.product_id?.includes("streak_restore")) {
+      await db.query("update users set restore_credits = restore_credits + 1 where id = $1", [user.data]);
+    } else if (status[event.type]) {
+      await db.query(
+        `insert into subscriptions (user_id, status, product, expires_at) values ($1, $2, $3, $4)
+         on conflict (user_id) do update set status = excluded.status, product = excluded.product, expires_at = excluded.expires_at, updated_at = now()`,
+        [user.data, status[event.type], event.product_id ?? null, expires],
+      );
+    }
+    return { ok: true };
+  });
+
+  // MARK: Signed-in routes
+
+  await app.register(async (api) => {
+    api.addHook("preHandler", async (request, reply) => {
+      const header = request.headers.authorization ?? "";
+      const userId = header.startsWith("Bearer ") ? await readSession(header.slice(7)) : null;
+      const known = userId ? await db.query("select 1 from users where id = $1", [userId]) : [];
+      if (!userId || known.length === 0) return fail(reply, 401, "sign_in_required");
+      request.userId = userId;
+    });
+
+    /** Sends back the profile or a "set up first" error. */
+    async function requireProfile(userId: string, reply: FastifyReply): Promise<Profile | null> {
+      const profile = await loadProfile(userId);
+      if (!profile) fail(reply, 409, "profile_required");
+      return profile;
+    }
+
+    // Profile
+
+    api.get("/profile", async (request) => {
+      const [profile, voice, active] = await Promise.all([
+        loadProfile(request.userId),
+        db.query<{ voice_id: string | null; consented_at: Date | null; about_me: string }>("select voice_id, consented_at, about_me from voices where user_id = $1", [request.userId]),
+        subscriptionActive(request.userId),
+      ]);
+      return {
+        profile,
+        voice: { hasOwnVoice: Boolean(voice[0]?.voice_id), consentedAt: voice[0]?.consented_at ?? null, hasTranscript: Boolean(voice[0]?.about_me) },
+        subscriptionActive: active,
+      };
+    });
+
+    api.put("/profile", async (request, reply) => {
+      const parsed = profileSchema.safeParse(request.body);
+      if (!parsed.success) return fail(reply, 422, "invalid_profile", { issues: parsed.error.issues.map((issue) => `${issue.path.join(".")}: ${issue.message}`) });
+      const profile = parsed.data;
+
+      // Text about self-harm or not eating gets support resources, and is not saved for the writer.
+      if (needsSupport([profile.why, profile.stoppedBefore, profile.speaker.personality].join(" "))) {
+        return fail(reply, 422, "support", { resources: supportResources });
+      }
+      // A chosen voice must be one of the ready-made ones, never someone else's voice copy.
+      if (profile.speaker.voiceId && voiceConfigured()) {
+        const allowed = await readyVoices();
+        if (!allowed.some((voice) => voice.id === profile.speaker.voiceId)) return fail(reply, 422, "unknown_voice");
+      }
+      await saveProfile(request.userId, profile);
+      return { profile };
+    });
+
+    // Voice
+
+    api.post("/voice/consent", async (request, reply) => {
+      const body = z.object({ version: z.string().max(40) }).safeParse(request.body);
+      if (!body.success) return fail(reply, 400, "invalid_request");
+      const profile = await requireProfile(request.userId, reply);
+      if (!profile) return;
+      if (!profile.isAdult) return fail(reply, 403, "adults_only");
+      await db.query(
+        `insert into voices (user_id, consent_version, consented_at) values ($1, $2, now())
+         on conflict (user_id) do update set consent_version = excluded.consent_version, consented_at = now()`,
+        [request.userId, body.data.version],
+      );
+      return { ok: true, currentVersion: consentVersion };
+    });
+
+    api.post("/voice/samples", async (request, reply) => {
+      const recording = request.body;
+      if (!Buffer.isBuffer(recording) || recording.length < 10_000) return fail(reply, 400, "recording_required");
+      const consent = await db.query<{ consented_at: Date | null }>("select consented_at from voices where user_id = $1", [request.userId]);
+      if (!consent[0]?.consented_at) return fail(reply, 403, "consent_required");
+
+      let aboutMe = "";
+      let support = false;
+      let problem: string | undefined;
+      if (voiceConfigured()) {
+        try {
+          const text = await transcribe(recording);
+          support = needsSupport(text);
+          aboutMe = support ? "" : text;
+        } catch (error) {
+          problem = error instanceof VoiceError ? error.message : "The recording could not be written down.";
+        }
+      }
+      await db.query("update voices set recording = $2, about_me = $3 where user_id = $1", [request.userId, recording, aboutMe]);
+      return { ok: true, transcribed: Boolean(aboutMe), ...(support ? { support: true, resources: supportResources } : {}), ...(problem ? { problem } : {}) };
+    });
+
+    api.post("/voice/clone", async (request, reply) => {
+      const rows = await db.query<{ recording: Uint8Array | null; voice_id: string | null }>("select recording, voice_id from voices where user_id = $1", [request.userId]);
+      const row = rows[0];
+      if (!row?.recording) return fail(reply, 409, "recording_required");
+      if (!voiceConfigured()) {
+        // No voice service: the recording is not kept, and the app speaks with the phone's voice.
+        await db.query("update voices set recording = null where user_id = $1", [request.userId]);
+        return { ok: true, hasOwnVoice: false, preview: true };
+      }
+      try {
+        // The voice is named with a random tag, never with the person's name.
+        const voiceId = await cloneVoice(Buffer.from(row.recording), `Future You voice ${randomUUID().slice(0, 6)}`);
+        // The original recording is removed once the voice copy exists.
+        await db.query("update voices set voice_id = $2, recording = null where user_id = $1", [request.userId, voiceId]);
+        if (row.voice_id) await removeVoice(row.voice_id).catch(() => app.log.warn("an old voice copy could not be removed"));
+        return { ok: true, hasOwnVoice: true };
+      } catch (error) {
+        return fail(reply, 502, "voice_failed", { problem: error instanceof VoiceError ? error.message : "The voice could not be created." });
+      }
+    });
+
+    api.delete("/voice", async (request, reply) => {
+      const rows = await db.query<{ voice_id: string | null }>("select voice_id from voices where user_id = $1", [request.userId]);
+      if (rows[0]?.voice_id && voiceConfigured()) {
+        // If the voice copy can't be removed from the voice service, nothing is deleted here either,
+        // so the request can be tried again and no copy is left behind unreachable.
+        const removed = await removeVoice(rows[0].voice_id).then(() => true, () => false);
+        if (!removed) return fail(reply, 502, "voice_removal_failed");
+      }
+      await db.query("delete from voices where user_id = $1", [request.userId]);
+      await db.query("delete from audio where user_id = $1", [request.userId]);
+      const profile = await loadProfile(request.userId);
+      if (profile) await saveProfile(request.userId, { ...profile, voiceMode: "standard" });
+      return { ok: true };
+    });
+
+    api.get("/voices", async (_request, reply) => {
+      try {
+        return { configured: voiceConfigured(), voices: await readyVoices() };
+      } catch (error) {
+        return fail(reply, 502, "voice_failed", { problem: error instanceof VoiceError ? error.message : "The voice list could not be loaded." });
+      }
+    });
+
+    api.get<{ Params: { id: string } }>("/voices/:id/sample", async (request, reply) => {
+      const profile = await requireProfile(request.userId, reply);
+      if (!profile) return;
+      if (!voiceConfigured()) return fail(reply, 404, "no_voice");
+      try {
+        if (!(await readyVoices()).some((voice) => voice.id === request.params.id)) return fail(reply, 404, "unknown_voice");
+        const bytes = await audioFor(request.userId, sampleLine(profile), "dayOne", request.params.id);
+        return reply.type("audio/mpeg").send(bytes);
+      } catch (error) {
+        return fail(reply, 502, "voice_failed", { problem: error instanceof VoiceError ? error.message : "The sample could not be made." });
+      }
+    });
+
+    // Messages
+
+    api.post("/messages/first", async (request, reply) => {
+      const profile = await requireProfile(request.userId, reply);
+      if (!profile) return;
+      const { today } = clock(profile);
+      // Safe to ask for again during setup: an unheard first message is replaced.
+      const existing = await db.query<MessageRow>(`select ${messageColumns} from messages where user_id = $1 and day = $2 and slot = 0`, [request.userId, today]);
+      if (existing[0]?.heard_at) return { message: present(existing[0]) };
+      if (existing[0]) await db.query("delete from messages where id = $1", [existing[0].id]);
+      const total = await db.query<{ count: string }>("select count(*) as count from messages where user_id = $1", [request.userId]);
+      const { situation, trained } = Number(total[0]?.count ?? 0) === 0 ? { situation: "dayOne" as const, trained: new Set<string>() } : await situationFor(request.userId, profile, today);
+      return { message: present(await createMessage(request.userId, profile, situation, 0, today, trained)) };
+    });
+
+    api.get("/messages/today", async (request, reply) => {
+      const profile = await requireProfile(request.userId, reply);
+      if (!profile) return;
+      const { at, today, minutes } = clock(profile);
+      const times = messageMinutes(profile.messageHour, profile.messageMinute, profile.messagesPerDay);
+      // The first message is there from the start of the day; the others arrive at their times.
+      const due = Math.max(1, times.filter((time) => time <= minutes).length);
+
+      let rows = await db.query<MessageRow>(`select ${messageColumns} from messages where user_id = $1 and day = $2 and slot is not null order by slot`, [request.userId, today]);
+      if (rows.length < due) {
+        if (config.requireSubscription && !(await subscriptionActive(request.userId))) {
+          const any = await db.query("select 1 from messages where user_id = $1 limit 1", [request.userId]);
+          if (any.length > 0) return fail(reply, 402, "subscription_required");
+        }
+        const { situation, trained } = await situationFor(request.userId, profile, today);
+        for (let slot = rows.length; slot < due; slot++) {
+          rows.push(await createMessage(request.userId, profile, situation, slot, today, trained));
+        }
+        rows = rows.sort((a, b) => (a.slot ?? 0) - (b.slot ?? 0));
+      }
+
+      const minute = Math.floor(at.getTime() / 60_000) * 60_000;
+      const upcoming = times.find((time, index) => index >= rows.length && time > minutes);
+      const nextIn = upcoming !== undefined ? upcoming - minutes : 1440 - minutes + (times[0] ?? 390);
+      return {
+        messages: rows.map(present),
+        nextMessageAt: new Date(minute + nextIn * 60_000),
+        deadline: new Date(minute + (1440 - minutes) * 60_000),
+      };
+    });
+
+    api.post("/messages/on-demand", async (request, reply) => {
+      const profile = await requireProfile(request.userId, reply);
+      if (!profile) return;
+      const { today } = clock(profile);
+      const used = await db.query<{ count: string }>("select count(*) as count from messages where user_id = $1 and day = $2 and slot is null", [request.userId, today]);
+      const count = Number(used[0]?.count ?? 0);
+      if (count >= onDemandPerDay) return fail(reply, 429, "daily_limit_reached", { left: 0 });
+      const { trained } = await situationFor(request.userId, profile, today);
+      const row = await createMessage(request.userId, profile, "struggling", null, today, trained);
+      return { message: present(row), left: onDemandPerDay - count - 1 };
+    });
+
+    api.get("/messages", async (request) => {
+      const rows = await db.query<MessageRow>(`select ${messageColumns} from messages where user_id = $1 order by created_at desc limit 200`, [request.userId]);
+      return { messages: rows.map(present) };
+    });
+
+    api.post<{ Params: { id: string } }>("/messages/:id/heard", async (request, reply) => {
+      const profile = await requireProfile(request.userId, reply);
+      if (!profile) return;
+      const { today } = clock(profile);
+      const rows = await db.query<MessageRow>(
+        `update messages set heard_at = coalesce(heard_at, now()), heard_day = coalesce(heard_day, $3)
+         where id = $1 and user_id = $2 returning ${messageColumns}`,
+        [request.params.id, request.userId, today],
+      );
+      if (!rows[0]) return fail(reply, 404, "not_found");
+      return { message: present(rows[0]) };
+    });
+
+    api.post<{ Params: { id: string } }>("/messages/:id/favourite", async (request, reply) => {
+      const body = z.object({ favourite: z.boolean() }).safeParse(request.body);
+      if (!body.success) return fail(reply, 400, "invalid_request");
+      const rows = await db.query<MessageRow>(`update messages set favourite = $3 where id = $1 and user_id = $2 returning ${messageColumns}`, [request.params.id, request.userId, body.data.favourite]);
+      if (!rows[0]) return fail(reply, 404, "not_found");
+      return { message: present(rows[0]) };
+    });
+
+    api.get<{ Params: { id: string } }>("/messages/:id/audio", async (request, reply) => {
+      const profile = await requireProfile(request.userId, reply);
+      if (!profile) return;
+      const rows = await db.query<MessageRow>(`select ${messageColumns} from messages where id = $1 and user_id = $2`, [request.params.id, request.userId]);
+      if (!rows[0]) return fail(reply, 404, "not_found");
+      const own = await db.query<{ voice_id: string | null }>("select voice_id from voices where user_id = $1", [request.userId]);
+      const voiceId = (profile.voiceMode === "own" ? own[0]?.voice_id : profile.speaker.voiceId) || config.voice.defaultVoiceId;
+      // Without a voice the app speaks the script with the phone's own voice.
+      if (!voiceConfigured() || !voiceId) return fail(reply, 404, "no_voice");
+      try {
+        return reply.type("audio/mpeg").send(await audioFor(request.userId, rows[0].script, rows[0].situation, voiceId));
+      } catch (error) {
+        return fail(reply, 502, "voice_failed", { problem: error instanceof VoiceError ? error.message : "The audio could not be made." });
+      }
+    });
+
+    // Check-ins, progress and the streak
+
+    api.post("/checkins", async (request, reply) => {
+      const body = z
+        .object({
+          trained: z.boolean(),
+          feeling: z.enum(["strong", "good", "okay", "tired", "rough"]).nullish(),
+          obstacle: z.enum(["nothing", "time", "energy", "motivation", "soreness", "life"]).nullish(),
+        })
+        .safeParse(request.body);
+      if (!body.success) return fail(reply, 400, "invalid_request");
+      const profile = await requireProfile(request.userId, reply);
+      if (!profile) return;
+      const { today } = clock(profile);
+      await db.query(
+        `insert into checkins (user_id, day, trained, feeling, obstacle) values ($1, $2, $3, $4, $5)
+         on conflict (user_id, day) do update set trained = excluded.trained, feeling = excluded.feeling, obstacle = excluded.obstacle`,
+        [request.userId, today, body.data.trained, body.data.feeling ?? null, body.data.obstacle ?? null],
+      );
+      return { ok: true, day: today };
+    });
+
+    async function progress(userId: string, profile: Profile) {
+      const { today } = clock(profile);
+      const [{ heard, restored }, checkIns, first, user] = await Promise.all([
+        streakDays(userId),
+        db.query<{ day: string; trained: boolean }>("select day, trained from checkins where user_id = $1", [userId]),
+        db.query<{ day: string | null }>("select min(day) as day from messages where user_id = $1", [userId]),
+        db.query<{ restore_credits: number; restores_used: number }>("select restore_credits, restores_used from users where id = $1", [userId]),
+      ]);
+      const trained = new Set(checkIns.filter((row) => row.trained).map((row) => row.day));
+      const started = first[0]?.day ?? today;
+      const monday = addDays(today, 1 - weekdayIndex(today));
+      const week = Array.from({ length: 7 }, (_, index) => {
+        const day = addDays(monday, index);
+        const planned = profile.trainingDays.includes(index + 1);
+        const state = trained.has(day) ? "trained" : day >= today ? (planned ? "upcoming" : "rest") : day < started ? "rest" : planned ? "missed" : "rest";
+        return { day, state };
+      });
+      return {
+        today,
+        streak: streak(heard, restored, today),
+        heardToday: heard.has(today),
+        lostStreak: lostStreak(heard, restored, today),
+        restoreIsFree: (user[0]?.restores_used ?? 0) === 0,
+        restoreCredits: user[0]?.restore_credits ?? 0,
+        totalWorkouts: trained.size,
+        week,
+      };
+    }
+
+    api.get("/progress", async (request, reply) => {
+      const profile = await requireProfile(request.userId, reply);
+      if (!profile) return;
+      return progress(request.userId, profile);
+    });
+
+    // Brings a broken streak back. The first restore is free; later ones use a credit bought in the app.
+    api.post("/streak/restore", async (request, reply) => {
+      const profile = await requireProfile(request.userId, reply);
+      if (!profile) return;
+      const state = await progress(request.userId, profile);
+      if (!state.lostStreak) return fail(reply, 409, "nothing_to_restore");
+      if (!state.restoreIsFree) {
+        const paid = await db.query("update users set restore_credits = restore_credits - 1 where id = $1 and restore_credits > 0 returning id", [request.userId]);
+        if (paid.length === 0) return fail(reply, 402, "payment_required");
+      }
+      for (const day of state.lostStreak.days) {
+        await db.query("insert into streak_restores (user_id, day) values ($1, $2) on conflict do nothing", [request.userId, day]);
+      }
+      await db.query("update users set restores_used = restores_used + 1 where id = $1", [request.userId]);
+      return progress(request.userId, profile);
+    });
+
+    // Devices and account
+
+    api.post("/devices", async (request, reply) => {
+      const body = z.object({ token: z.string().min(16).max(400) }).safeParse(request.body);
+      if (!body.success) return fail(reply, 400, "invalid_request");
+      await db.query("insert into devices (token, user_id) values ($1, $2) on conflict (token) do update set user_id = excluded.user_id", [body.data.token, request.userId]);
+      return { ok: true };
+    });
+
+    api.delete("/account", async (request, reply) => {
+      const rows = await db.query<{ voice_id: string | null }>("select voice_id from voices where user_id = $1", [request.userId]);
+      if (rows[0]?.voice_id && voiceConfigured()) {
+        const removed = await removeVoice(rows[0].voice_id).then(() => true, () => false);
+        if (!removed) return fail(reply, 502, "voice_removal_failed");
+      }
+      // Everything else belongs to the user row and goes with it.
+      await db.query("delete from users where id = $1", [request.userId]);
+      return { ok: true };
+    });
+  });
+
+  return app;
+}

@@ -1,0 +1,21 @@
+.DS_Store
+
+# Xcode
+xcuserdata/
+*.xcuserstate
+DerivedData/
+build/
+
+# Your ElevenLabs key lives here. Copy Config/Secrets.example.xcconfig to create it.
+Config/Secrets.xcconfig
+
+# Server
+server/node_modules
+server/node_modules.nosync
+server/.data.nosync
+server/dist
+server/.env
+
+# Other creators' reels and what they said: never commit these.
+reels/inbox/*
+reels/transcripts.json

@@ -1,0 +1,69 @@
+# Future You server
+
+The one server the app talks to. It holds the keys for Claude (message writing) and ElevenLabs (voice), so they never ship inside the app.
+
+## Run it on your own computer
+
+```bash
+cd server
+npm install
+cp .env.example .env    # then fill in what you have
+npm run dev
+```
+
+It listens on `http://localhost:8787`. With no `DATABASE_URL` it keeps its data in `.data.nosync/`, so nothing else needs installing. Every key is optional:
+
+| Without | What happens |
+|---|---|
+| `ANTHROPIC_API_KEY` | Messages come from a small built-in set of scripts. |
+| `ELEVENLABS_API_KEY` | No audio, voice list or voice copy. The app speaks with the phone's voice. |
+| `REVENUECAT_WEBHOOK_SECRET` | The subscription webhook answers 503. |
+
+`npm test` runs the tests with no keys and an in-memory database. `npm run typecheck` checks the types.
+
+The project folder is on an iCloud-synced Desktop, so the libraries live in `node_modules.nosync` (iCloud skips `.nosync` folders) with `node_modules` as a link to it. If `npm install` ever recreates a real `node_modules` folder and things become very slow, move it back: `mv node_modules node_modules.nosync && ln -s node_modules.nosync node_modules`.
+
+## In production
+
+Set `NODE_ENV=production`, `SESSION_SECRET` (required), `DATABASE_URL` (Postgres) and the keys. Build with `npm run build`, start with `npm start`. `DEV_LOGIN` is ignored in production.
+
+## Endpoints
+
+All but the first four need `Authorization: Bearer <session token>`.
+
+| Method and path | What it does |
+|---|---|
+| `GET /health` | Is the server up; are the writer and voice configured. |
+| `POST /auth/apple` | Checks a Sign in with Apple token and returns a session. |
+| `POST /auth/dev` | Test sign-in. Only when `DEV_LOGIN=1`, never in production. |
+| `POST /webhooks/subscription` | RevenueCat: subscription changes and bought streak restores. |
+| `GET /profile`, `PUT /profile` | The profile: name, goal, reasons, schedule, time zone, who speaks, faith, voice. |
+| `POST /voice/consent` | Records consent to copy the user's voice. Adults only. |
+| `POST /voice/samples` | The live recording (raw audio body). Written down if a voice key is set. |
+| `POST /voice/clone` | Makes the voice copy, then deletes the recording. |
+| `DELETE /voice` | Deletes the voice copy, the transcript and all saved audio. |
+| `GET /voices` | The ready-made voices to pick from. |
+| `GET /voices/:id/sample` | A hello line spoken in that voice, as the chosen person. |
+| `POST /messages/first` | The day-one message. Safe to ask for again during setup. |
+| `GET /messages/today` | Today's messages that have arrived, written if needed, plus the next time and the deadline. |
+| `POST /messages/on-demand` | An "I'm struggling" message. Two a day. |
+| `GET /messages` | History. |
+| `POST /messages/:id/heard` | Marks it heard. Counts for the streak only on the message's own day. |
+| `POST /messages/:id/favourite` | Adds or removes a favourite. |
+| `GET /messages/:id/audio` | The message as speech (MP3), made once and kept. 404 when no voice is set. |
+| `POST /checkins` | Today's check-in: trained, feeling, obstacle. |
+| `GET /progress` | Streak, what a missed day cost, restore status, workouts, this week. |
+| `POST /streak/restore` | Restores a broken streak. First one free, later ones use a bought credit. |
+| `POST /devices` | Saves a push token. |
+| `DELETE /account` | Deletes the voice copy and everything stored for the user. |
+
+## Ideas from reels
+
+`npm run ideas -- ../reels/transcripts.json` turns each transcript into one idea in our own words and stores only the idea. The writer may borrow an idea, never the wording. Needs a Claude key.
+
+## Not built yet
+
+- Push notifications: tokens are stored, nothing is sent.
+- Scheduled jobs: messages are written when the app asks for them, not ahead of time.
+- Rate limiting, beyond the two-a-day limit on extra messages.
+- Analytics.

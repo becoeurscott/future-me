@@ -1,0 +1,585 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 77;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		0536B876D5EC99315BF05958 /* HistoryProgress.swift in Sources */ = {isa = PBXBuildFile; fileRef = DFB1C30127162D09A1F06993 /* HistoryProgress.swift */; };
+		0A0963A6CB5C9C2D62008F2D /* AppState.swift in Sources */ = {isa = PBXBuildFile; fileRef = E3FD48341FF375B91C6FB9CD /* AppState.swift */; };
+		0FF2FBBBC3F27AB18216AB25 /* Components.swift in Sources */ = {isa = PBXBuildFile; fileRef = 819EC5666B99B2673EDCACB2 /* Components.swift */; };
+		367482D33F6C493127A41389 /* ScriptLibrary.swift in Sources */ = {isa = PBXBuildFile; fileRef = FC331A36392A8F8CDE5736C2 /* ScriptLibrary.swift */; };
+		379B998ADC092BBB55182699 /* Models.swift in Sources */ = {isa = PBXBuildFile; fileRef = A8AFC86D5C7964AD800A95A7 /* Models.swift */; };
+		47115317E0C1A582F22F0F7B /* Audio.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6C51746EFA86F8B1629EDDF8 /* Audio.swift */; };
+		4EEF45D275EE7832C3D9C745 /* MainView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 32F487B44DBB5612FF74F047 /* MainView.swift */; };
+		4FBE1C9D4D0A413E23406B40 /* WidgetState.swift in Sources */ = {isa = PBXBuildFile; fileRef = 05BA3545A38E3766EC23C1E4 /* WidgetState.swift */; };
+		53244981798177C4C2E1F224 /* Theme.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2B9D949C381364BB276D6E39 /* Theme.swift */; };
+		58B420A782AE8DEA83125932 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 683EE8DDDB1A64F460410BF8 /* Assets.xcassets */; };
+		59978589593EF3A66478CD9B /* Notifications.swift in Sources */ = {isa = PBXBuildFile; fileRef = 08A849649E814CB9E2531664 /* Notifications.swift */; };
+		5F2B58F92FEA1B4C38277FE2 /* VoiceScreens.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8982B90D61B51CEAE23B19A6 /* VoiceScreens.swift */; };
+		623E2B035FB3433B7EBD8505 /* FutureYouWidget.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = B0E603C535B6DCF744B53DBE /* FutureYouWidget.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		856F0BBFD09804A3174F82F4 /* WidgetState.swift in Sources */ = {isa = PBXBuildFile; fileRef = 05BA3545A38E3766EC23C1E4 /* WidgetState.swift */; };
+		88A8BB895ED7A6D61444AACD /* SpeakerScreens.swift in Sources */ = {isa = PBXBuildFile; fileRef = BCE6C7C207E9C204E8E801FE /* SpeakerScreens.swift */; };
+		8A99590E61A624626706D3AF /* SettingsSupport.swift in Sources */ = {isa = PBXBuildFile; fileRef = BA1E866287B71321F449B33B /* SettingsSupport.swift */; };
+		A14DA215BFD5265DF8E56582 /* Aura.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9416BC3288375FDE188371EA /* Aura.swift */; };
+		B590929C9C0AE9AB273460B7 /* Orbit.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3827A01C2D941A3DBEF00F33 /* Orbit.swift */; };
+		B751C1100C05C54CDA58FB1E /* NotificationsPaywall.swift in Sources */ = {isa = PBXBuildFile; fileRef = B70A047E65C3DE30F34721E2 /* NotificationsPaywall.swift */; };
+		C11B01B8EA8EDACE9DA626BF /* Voice.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8BCD4CC93D93C0C748CA8FD9 /* Voice.swift */; };
+		CBA69DC6EC79AEBA46635152 /* FutureYouAPI.swift in Sources */ = {isa = PBXBuildFile; fileRef = 070149399B2CFD461429D959 /* FutureYouAPI.swift */; };
+		D920917B5C30504DA54AE0BE /* FutureYouWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4963331242292EB28588C91D /* FutureYouWidget.swift */; };
+		DC656238E28B3565F3F532F2 /* FutureYouApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = F4F4CF1D437597B72DB82BF6 /* FutureYouApp.swift */; };
+		E71C803F7FA9ECD301FEAD38 /* OnboardingFlow.swift in Sources */ = {isa = PBXBuildFile; fileRef = BF80B57C4BF583EC005B7FFD /* OnboardingFlow.swift */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		7190BAF1E3E24BC491F79A73 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 091C2894ABE0766151880053 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 91F58158FE66090E59054276;
+			remoteInfo = FutureYouWidget;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXCopyFilesBuildPhase section */
+		51EF9E2A6C10670D99B7EEC1 /* Embed Foundation Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+				623E2B035FB3433B7EBD8505 /* FutureYouWidget.appex in Embed Foundation Extensions */,
+			);
+			name = "Embed Foundation Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
+
+/* Begin PBXFileReference section */
+		05BA3545A38E3766EC23C1E4 /* WidgetState.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WidgetState.swift; sourceTree = "<group>"; };
+		070149399B2CFD461429D959 /* FutureYouAPI.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FutureYouAPI.swift; sourceTree = "<group>"; };
+		08A849649E814CB9E2531664 /* Notifications.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Notifications.swift; sourceTree = "<group>"; };
+		2B9D949C381364BB276D6E39 /* Theme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Theme.swift; sourceTree = "<group>"; };
+		32F487B44DBB5612FF74F047 /* MainView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MainView.swift; sourceTree = "<group>"; };
+		3827A01C2D941A3DBEF00F33 /* Orbit.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Orbit.swift; sourceTree = "<group>"; };
+		4963331242292EB28588C91D /* FutureYouWidget.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FutureYouWidget.swift; sourceTree = "<group>"; };
+		683EE8DDDB1A64F460410BF8 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		6C51746EFA86F8B1629EDDF8 /* Audio.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Audio.swift; sourceTree = "<group>"; };
+		819EC5666B99B2673EDCACB2 /* Components.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Components.swift; sourceTree = "<group>"; };
+		8982B90D61B51CEAE23B19A6 /* VoiceScreens.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoiceScreens.swift; sourceTree = "<group>"; };
+		8BCD4CC93D93C0C748CA8FD9 /* Voice.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Voice.swift; sourceTree = "<group>"; };
+		9416BC3288375FDE188371EA /* Aura.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Aura.swift; sourceTree = "<group>"; };
+		A68126EB211045DAEF592433 /* FutureYou.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = FutureYou.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		A8AFC86D5C7964AD800A95A7 /* Models.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Models.swift; sourceTree = "<group>"; };
+		AF00A43C348306FB830A2E4F /* Secrets.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Secrets.xcconfig; sourceTree = "<group>"; };
+		B0E603C535B6DCF744B53DBE /* FutureYouWidget.appex */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = "wrapper.app-extension"; path = FutureYouWidget.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		B70A047E65C3DE30F34721E2 /* NotificationsPaywall.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotificationsPaywall.swift; sourceTree = "<group>"; };
+		BA1E866287B71321F449B33B /* SettingsSupport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsSupport.swift; sourceTree = "<group>"; };
+		BCE6C7C207E9C204E8E801FE /* SpeakerScreens.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpeakerScreens.swift; sourceTree = "<group>"; };
+		BF80B57C4BF583EC005B7FFD /* OnboardingFlow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OnboardingFlow.swift; sourceTree = "<group>"; };
+		DFB1C30127162D09A1F06993 /* HistoryProgress.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HistoryProgress.swift; sourceTree = "<group>"; };
+		E3FD48341FF375B91C6FB9CD /* AppState.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppState.swift; sourceTree = "<group>"; };
+		F4F4CF1D437597B72DB82BF6 /* FutureYouApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FutureYouApp.swift; sourceTree = "<group>"; };
+		FC331A36392A8F8CDE5736C2 /* ScriptLibrary.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScriptLibrary.swift; sourceTree = "<group>"; };
+/* End PBXFileReference section */
+
+/* Begin PBXGroup section */
+		1BADCC8F998A9B144F7E898B /* Services */ = {
+			isa = PBXGroup;
+			children = (
+				6C51746EFA86F8B1629EDDF8 /* Audio.swift */,
+				070149399B2CFD461429D959 /* FutureYouAPI.swift */,
+				08A849649E814CB9E2531664 /* Notifications.swift */,
+				FC331A36392A8F8CDE5736C2 /* ScriptLibrary.swift */,
+				8BCD4CC93D93C0C748CA8FD9 /* Voice.swift */,
+			);
+			path = Services;
+			sourceTree = "<group>";
+		};
+		1EF3AE2CDD9FA7CA89C3EED1 /* Shared */ = {
+			isa = PBXGroup;
+			children = (
+				05BA3545A38E3766EC23C1E4 /* WidgetState.swift */,
+			);
+			path = Shared;
+			sourceTree = "<group>";
+		};
+		25A6F1B7E8F39E0CCDAA8094 /* FutureYou */ = {
+			isa = PBXGroup;
+			children = (
+				683EE8DDDB1A64F460410BF8 /* Assets.xcassets */,
+				63D9AB35469DC934D2D5A45D /* App */,
+				B7F5DC826E1435BE604DC583 /* Design */,
+				993FB84AC21086FEA462CEFE /* Main */,
+				DADE7AA2A7432C8773BED612 /* Models */,
+				CF78EB586A6E6144C1EB5F26 /* Onboarding */,
+				1BADCC8F998A9B144F7E898B /* Services */,
+				1EF3AE2CDD9FA7CA89C3EED1 /* Shared */,
+			);
+			path = FutureYou;
+			sourceTree = "<group>";
+		};
+		3154863C5FE52146F3A5C612 = {
+			isa = PBXGroup;
+			children = (
+				EAE5BD9986CF41185283E078 /* Config */,
+				25A6F1B7E8F39E0CCDAA8094 /* FutureYou */,
+				81BB0B4B494ACE85C3B0FCFA /* Widget */,
+				7A6598BDD61300D071F9D430 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		63D9AB35469DC934D2D5A45D /* App */ = {
+			isa = PBXGroup;
+			children = (
+				E3FD48341FF375B91C6FB9CD /* AppState.swift */,
+				F4F4CF1D437597B72DB82BF6 /* FutureYouApp.swift */,
+			);
+			path = App;
+			sourceTree = "<group>";
+		};
+		7A6598BDD61300D071F9D430 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				A68126EB211045DAEF592433 /* FutureYou.app */,
+				B0E603C535B6DCF744B53DBE /* FutureYouWidget.appex */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		81BB0B4B494ACE85C3B0FCFA /* Widget */ = {
+			isa = PBXGroup;
+			children = (
+				4963331242292EB28588C91D /* FutureYouWidget.swift */,
+			);
+			path = Widget;
+			sourceTree = "<group>";
+		};
+		993FB84AC21086FEA462CEFE /* Main */ = {
+			isa = PBXGroup;
+			children = (
+				DFB1C30127162D09A1F06993 /* HistoryProgress.swift */,
+				32F487B44DBB5612FF74F047 /* MainView.swift */,
+				BA1E866287B71321F449B33B /* SettingsSupport.swift */,
+			);
+			path = Main;
+			sourceTree = "<group>";
+		};
+		B7F5DC826E1435BE604DC583 /* Design */ = {
+			isa = PBXGroup;
+			children = (
+				9416BC3288375FDE188371EA /* Aura.swift */,
+				819EC5666B99B2673EDCACB2 /* Components.swift */,
+				3827A01C2D941A3DBEF00F33 /* Orbit.swift */,
+				2B9D949C381364BB276D6E39 /* Theme.swift */,
+			);
+			path = Design;
+			sourceTree = "<group>";
+		};
+		CF78EB586A6E6144C1EB5F26 /* Onboarding */ = {
+			isa = PBXGroup;
+			children = (
+				B70A047E65C3DE30F34721E2 /* NotificationsPaywall.swift */,
+				BF80B57C4BF583EC005B7FFD /* OnboardingFlow.swift */,
+				BCE6C7C207E9C204E8E801FE /* SpeakerScreens.swift */,
+				8982B90D61B51CEAE23B19A6 /* VoiceScreens.swift */,
+			);
+			path = Onboarding;
+			sourceTree = "<group>";
+		};
+		DADE7AA2A7432C8773BED612 /* Models */ = {
+			isa = PBXGroup;
+			children = (
+				A8AFC86D5C7964AD800A95A7 /* Models.swift */,
+			);
+			path = Models;
+			sourceTree = "<group>";
+		};
+		EAE5BD9986CF41185283E078 /* Config */ = {
+			isa = PBXGroup;
+			children = (
+				AF00A43C348306FB830A2E4F /* Secrets.xcconfig */,
+			);
+			path = Config;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		21FCDB2AF0A495F0DEF2B970 /* FutureYou */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = F91FC6556C06C8754E441FF3 /* Build configuration list for PBXNativeTarget "FutureYou" */;
+			buildPhases = (
+				270FEAAA1347E5B9B7102F4C /* Sources */,
+				7C29BB061751581F3BBD86A4 /* Resources */,
+				51EF9E2A6C10670D99B7EEC1 /* Embed Foundation Extensions */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				88C93ADA9A579D1CD00A7E7C /* PBXTargetDependency */,
+			);
+			name = FutureYou;
+			packageProductDependencies = (
+			);
+			productName = FutureYou;
+			productReference = A68126EB211045DAEF592433 /* FutureYou.app */;
+			productType = "com.apple.product-type.application";
+		};
+		91F58158FE66090E59054276 /* FutureYouWidget */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = CF43068FCD067854013ED775 /* Build configuration list for PBXNativeTarget "FutureYouWidget" */;
+			buildPhases = (
+				308E3796D59C9FD43C7145F3 /* Sources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = FutureYouWidget;
+			packageProductDependencies = (
+			);
+			productName = FutureYouWidget;
+			productReference = B0E603C535B6DCF744B53DBE /* FutureYouWidget.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		091C2894ABE0766151880053 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = YES;
+				LastUpgradeCheck = 1430;
+				TargetAttributes = {
+				};
+			};
+			buildConfigurationList = C8BEC547C6CABCC31B35D712 /* Build configuration list for PBXProject "FutureYou" */;
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				Base,
+				en,
+			);
+			mainGroup = 3154863C5FE52146F3A5C612;
+			minimizedProjectReferenceProxies = 1;
+			preferredProjectObjectVersion = 77;
+			productRefGroup = 7A6598BDD61300D071F9D430 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				21FCDB2AF0A495F0DEF2B970 /* FutureYou */,
+				91F58158FE66090E59054276 /* FutureYouWidget */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		7C29BB061751581F3BBD86A4 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				58B420A782AE8DEA83125932 /* Assets.xcassets in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		270FEAAA1347E5B9B7102F4C /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				0A0963A6CB5C9C2D62008F2D /* AppState.swift in Sources */,
+				47115317E0C1A582F22F0F7B /* Audio.swift in Sources */,
+				A14DA215BFD5265DF8E56582 /* Aura.swift in Sources */,
+				0FF2FBBBC3F27AB18216AB25 /* Components.swift in Sources */,
+				CBA69DC6EC79AEBA46635152 /* FutureYouAPI.swift in Sources */,
+				DC656238E28B3565F3F532F2 /* FutureYouApp.swift in Sources */,
+				0536B876D5EC99315BF05958 /* HistoryProgress.swift in Sources */,
+				4EEF45D275EE7832C3D9C745 /* MainView.swift in Sources */,
+				379B998ADC092BBB55182699 /* Models.swift in Sources */,
+				59978589593EF3A66478CD9B /* Notifications.swift in Sources */,
+				B751C1100C05C54CDA58FB1E /* NotificationsPaywall.swift in Sources */,
+				E71C803F7FA9ECD301FEAD38 /* OnboardingFlow.swift in Sources */,
+				B590929C9C0AE9AB273460B7 /* Orbit.swift in Sources */,
+				367482D33F6C493127A41389 /* ScriptLibrary.swift in Sources */,
+				8A99590E61A624626706D3AF /* SettingsSupport.swift in Sources */,
+				88A8BB895ED7A6D61444AACD /* SpeakerScreens.swift in Sources */,
+				53244981798177C4C2E1F224 /* Theme.swift in Sources */,
+				C11B01B8EA8EDACE9DA626BF /* Voice.swift in Sources */,
+				5F2B58F92FEA1B4C38277FE2 /* VoiceScreens.swift in Sources */,
+				856F0BBFD09804A3174F82F4 /* WidgetState.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		308E3796D59C9FD43C7145F3 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				D920917B5C30504DA54AE0BE /* FutureYouWidget.swift in Sources */,
+				4FBE1C9D4D0A413E23406B40 /* WidgetState.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		88C93ADA9A579D1CD00A7E7C /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 91F58158FE66090E59054276 /* FutureYouWidget */;
+			targetProxy = 7190BAF1E3E24BC491F79A73 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
+
+/* Begin XCBuildConfiguration section */
+		0A46A71ADA11380A0B43C802 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = AF00A43C348306FB830A2E4F /* Secrets.xcconfig */;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_ENTITLEMENTS = Config/FutureYou.entitlements;
+				CODE_SIGN_IDENTITY = "iPhone Developer";
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = Config/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = "Future You";
+				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Future You records your voice so your daily messages can be spoken in your own voice.";
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations = UIInterfaceOrientationPortrait;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.futureyou.app;
+				SDKROOT = iphoneos;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Debug;
+		};
+		997B00CDFF8A5827F44944D6 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_DYNAMIC_NO_PIC = NO;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				GCC_PREPROCESSOR_DEFINITIONS = (
+					"$(inherited)",
+					"DEBUG=1",
+				);
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
+				MTL_FAST_MATH = YES;
+				ONLY_ACTIVE_ARCH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 5.0;
+			};
+			name = Debug;
+		};
+		AD157F1DB045C25B4FBAE554 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_ENTITLEMENTS = Config/Widget.entitlements;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = "Config/Widget-Info.plist";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.futureyou.app.widget;
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Release;
+		};
+		CEC065AA25E22CD12571559D /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_ENTITLEMENTS = Config/Widget.entitlements;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = "Config/Widget-Info.plist";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.futureyou.app.widget;
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Debug;
+		};
+		D6DFE6C20BA94BC7B2B8A335 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				MTL_ENABLE_DEBUG_INFO = NO;
+				MTL_FAST_MATH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_VERSION = 5.0;
+			};
+			name = Release;
+		};
+		ED9123F8358820F5A4473AD8 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_ENTITLEMENTS = Config/FutureYou.entitlements;
+				CODE_SIGN_IDENTITY = "iPhone Developer";
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = Config/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = "Future You";
+				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Future You records your voice so your daily messages can be spoken in your own voice.";
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations = UIInterfaceOrientationPortrait;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.futureyou.app;
+				SDKROOT = iphoneos;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		C8BEC547C6CABCC31B35D712 /* Build configuration list for PBXProject "FutureYou" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				997B00CDFF8A5827F44944D6 /* Debug */,
+				D6DFE6C20BA94BC7B2B8A335 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		CF43068FCD067854013ED775 /* Build configuration list for PBXNativeTarget "FutureYouWidget" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				CEC065AA25E22CD12571559D /* Debug */,
+				AD157F1DB045C25B4FBAE554 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		F91FC6556C06C8754E441FF3 /* Build configuration list for PBXNativeTarget "FutureYou" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				0A46A71ADA11380A0B43C802 /* Debug */,
+				ED9123F8358820F5A4473AD8 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+/* End XCConfigurationList section */
+	};
+	rootObject = 091C2894ABE0766151880053 /* Project object */;
+}

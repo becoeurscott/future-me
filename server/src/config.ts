@@ -1,0 +1,30 @@
+import { randomBytes } from "node:crypto";
+
+const env = process.env;
+const production = env.NODE_ENV === "production";
+
+if (production && !env.SESSION_SECRET) {
+  throw new Error("SESSION_SECRET must be set in production.");
+}
+
+export const config = {
+  port: Number(env.PORT ?? 8787),
+  databaseUrl: env.DATABASE_URL || undefined,
+  // Outside production a fresh secret is made on each start, so sessions end when the server restarts.
+  sessionSecret: env.SESSION_SECRET || randomBytes(32).toString("hex"),
+  appleBundleId: env.APPLE_BUNDLE_ID || "com.futureyou.app",
+  devLogin: env.DEV_LOGIN === "1" && !production,
+  requireSubscription: env.REQUIRE_SUBSCRIPTION === "1",
+  revenueCatSecret: env.REVENUECAT_WEBHOOK_SECRET || undefined,
+  writer: {
+    enabled: Boolean(env.ANTHROPIC_API_KEY || env.ANTHROPIC_AUTH_TOKEN),
+    model: env.WRITER_MODEL || "claude-opus-5-6",
+  },
+  voice: {
+    apiKey: env.ELEVENLABS_API_KEY || undefined,
+    defaultVoiceId: env.ELEVENLABS_VOICE_ID || undefined,
+    model: env.ELEVENLABS_MODEL || "eleven_v4",
+  },
+};
+
+export type Config = typeof config;
