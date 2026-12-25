@@ -11,6 +11,7 @@ struct SettingsView: View {
     @State private var showSubscription = false
     @State private var confirmDeleteVoice = false
     @State private var confirmDeleteAccount = false
+    @State private var deleteFailed = false
     @State private var working = false
 
     private var messageTime: Binding<Date> {
@@ -129,10 +130,20 @@ struct SettingsView: View {
         } message: {
             Text("Your voice copy is removed from our voice partner and our records. Messages will use a standard voice until you record again.")
         }
+        .alert("Your account wasn't deleted", isPresented: $deleteFailed) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text("We couldn't finish deleting your account. Check your connection and try again.")
+        }
         .confirmationDialog("Delete your account?", isPresented: $confirmDeleteAccount, titleVisibility: .visible) {
             Button("Delete account and all data", role: .destructive) {
                 working = true
-                Task { await app.deleteAccount() }
+                Task {
+                    if await !app.deleteAccount() {
+                        working = false
+                        deleteFailed = true
+                    }
+                }
             }
         } message: {
             Text("This removes your voice, your messages and your progress. It can't be undone. Your subscription is cancelled separately in your Apple account.")

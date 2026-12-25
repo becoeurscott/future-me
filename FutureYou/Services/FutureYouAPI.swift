@@ -34,6 +34,7 @@ enum APIError: LocalizedError {
 
 /// Local stand-in for the server so the whole app can be used before the backend exists.
 /// It keeps its own copy of the profile and check-ins, the way the server would.
+/// Signing in and deleting the account already use the real server.
 final class MockAPI: FutureYouAPI {
     static let consentVersion = "2026-12-v1"
 
@@ -51,7 +52,7 @@ final class MockAPI: FutureYouAPI {
     }
 
     func signInWithApple() async throws {
-        try await pause(0.6)
+        try await ServerAccount.signIn()
     }
 
     func saveProfile(_ profile: Profile) async throws {
@@ -144,7 +145,7 @@ final class MockAPI: FutureYouAPI {
     }
 
     func deleteAccount() async throws {
-        try await pause(0.6)
+        try await ServerAccount.delete()
         profile = Profile()
         checkIns = []
         sentCount = 0

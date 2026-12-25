@@ -16,6 +16,8 @@ targets:
     entitlements:
       path: Config/FutureYou.entitlements
       properties:
+        com.apple.developer.applesignin:
+          - Default
         com.apple.security.application-groups:
           - group.com.futureyou.app
     # The ElevenLabs key is only read into Debug builds. It must never ship in a release build.

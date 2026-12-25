@@ -315,14 +315,16 @@ final class AppState {
         save()
     }
 
-    func deleteAccount() async {
+    /// False when the server couldn't delete the account. Nothing is removed from the phone then, so it can be tried again.
+    func deleteAccount() async -> Bool {
         player.stop()
-        try? await api.deleteAccount()
+        do { try await api.deleteAccount() } catch { return false }
         if let id = profile.clonedVoiceID { try? await ElevenLabsVoice.configured?.remove(voiceID: id) }
         DailyAlert.cancel()
         wipe()
         publishWidget()
         stage = .onboarding
+        return true
     }
 
     // MARK: Reminders and widget

@@ -7,6 +7,7 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		A1516E0C7D2B4F3896E5A702 /* AppleSignIn.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1516E0C7D2B4F3896E5A701 /* AppleSignIn.swift */; };
 		0536B876D5EC99315BF05958 /* HistoryProgress.swift in Sources */ = {isa = PBXBuildFile; fileRef = DFB1C30127162D09A1F06993 /* HistoryProgress.swift */; };
 		0A0963A6CB5C9C2D62008F2D /* AppState.swift in Sources */ = {isa = PBXBuildFile; fileRef = E3FD48341FF375B91C6FB9CD /* AppState.swift */; };
 		0FF2FBBBC3F27AB18216AB25 /* Components.swift in Sources */ = {isa = PBXBuildFile; fileRef = 819EC5666B99B2673EDCACB2 /* Components.swift */; };
@@ -59,6 +60,7 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
+		A1516E0C7D2B4F3896E5A701 /* AppleSignIn.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppleSignIn.swift; sourceTree = "<group>"; };
 		05BA3545A38E3766EC23C1E4 /* WidgetState.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WidgetState.swift; sourceTree = "<group>"; };
 		070149399B2CFD461429D959 /* FutureYouAPI.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FutureYouAPI.swift; sourceTree = "<group>"; };
 		08A849649E814CB9E2531664 /* Notifications.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Notifications.swift; sourceTree = "<group>"; };
@@ -91,6 +93,7 @@
 		1BADCC8F998A9B144F7E898B /* Services */ = {
 			isa = PBXGroup;
 			children = (
+				A1516E0C7D2B4F3896E5A701 /* AppleSignIn.swift */,
 				6C51746EFA86F8B1629EDDF8 /* Audio.swift */,
 				070149399B2CFD461429D959 /* FutureYouAPI.swift */,
 				08A849649E814CB9E2531664 /* Notifications.swift */,
@@ -295,6 +298,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				A1516E0C7D2B4F3896E5A702 /* AppleSignIn.swift in Sources */,
 				0A0963A6CB5C9C2D62008F2D /* AppState.swift in Sources */,
 				47115317E0C1A582F22F0F7B /* Audio.swift in Sources */,
 				A14DA215BFD5265DF8E56582 /* Aura.swift in Sources */,

@@ -484,6 +484,7 @@ struct AccountView: View {
     let onNext: () -> Void
 
     @State private var signingIn = false
+    @State private var problem: String?
 
     private var ready: Bool {
         !profile.firstName.trimmingCharacters(in: .whitespaces).isEmpty && profile.isAdult
@@ -513,18 +514,30 @@ struct AccountView: View {
             VStack(spacing: 10) {
                 PillButton(title: signingIn ? "Signing in" : "Continue with Apple", icon: "apple.logo", expand: true) {
                     signingIn = true
+                    problem = nil
                     Task {
-                        try? await app.api.signInWithApple()
-                        signingIn = false
-                        onNext()
+                        defer { signingIn = false }
+                        do {
+                            try await app.api.signInWithApple()
+                            onNext()
+                        } catch {
+                            problem = (error as? SignInError)?.errorDescription
+                        }
                     }
                 }
                 .disabled(!ready || signingIn)
 
-                Text("One tap. No password to remember.")
+                Text(problem ?? "One tap. No password to remember.")
                     .font(.fy(12))
-                    .foregroundStyle(Theme.inkSoft)
+                    .foregroundStyle(problem == nil ? Theme.inkSoft : Theme.rose)
                     .multilineTextAlignment(.center)
+
+                #if DEBUG
+                // For the Simulator and test builds only. Never part of a released app.
+                Button("Skip sign-in (test build)", action: onNext)
+                    .font(.fy(12))
+                    .disabled(!ready || signingIn)
+                #endif
             }
         }
     }
