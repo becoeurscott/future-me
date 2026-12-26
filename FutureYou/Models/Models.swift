@@ -226,7 +226,7 @@ enum Plan: String, Codable, CaseIterable {
 
     var title: String { self == .yearly ? "Yearly" : "Weekly" }
     /// The US price, shown only until Apple has answered with the local one.
-    var price: String { self == .yearly ? "$29.99" : "$4.99" }
+    var price: String { self == .yearly ? "$59.99" : "$4.99" }
     var detail: String { self == .yearly ? "Billed once a year" : "Billed every week" }
 }
 

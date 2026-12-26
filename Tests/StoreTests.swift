@@ -26,7 +26,7 @@ final class StoreTests: XCTestCase {
         let store = Store()
         await store.loadProducts()
         XCTAssertEqual(store.products.count, 2)
-        XCTAssertEqual(store.price(.yearly), "$29.99")
+        XCTAssertEqual(store.price(.yearly), "$59.99")
         XCTAssertEqual(store.price(.weekly), "$4.99")
         XCTAssertTrue(store.offersTrial)
     }
