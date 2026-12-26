@@ -1,0 +1,12 @@
+// Settings for the build that goes to the App Store. Nothing here is secret, so this file is in git.
+// The ElevenLabs lines are left out on purpose: a release build gets its audio from the server.
+
+// The Morrow me server, without "https://" (two slashes start a comment in this file).
+FUTUREYOU_SERVER_HOST = future-me-app.api.ebenezerdreamstudio.com
+
+// RevenueCat's public key for this app: it only lets the app report purchases, so it is safe here.
+// app.revenuecat.com > Morrow me > API keys
+REVENUECAT_API_KEY = appl_YmiLjmtTZPysQrzVcIGkJnKEBfI
+
+// The Apple Developer team that signs the app and its widget.
+DEVELOPMENT_TEAM = LGHS3SPMJ7
