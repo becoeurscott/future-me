@@ -1,5 +1,6 @@
 import Foundation
 import Observation
+import RevenueCat
 import StoreKit
 
 extension Plan {
@@ -16,6 +17,9 @@ extension Plan {
 
 /// The two subscriptions, bought and checked through Apple (StoreKit 2). Nothing here is stored
 /// by the app: Apple's signed records say whether a subscription is active.
+///
+/// RevenueCat is told about each purchase so the server can know who pays, what it cost and what was
+/// refunded. It only keeps the record: buying, restoring and deciding who has access all stay here.
 @MainActor
 @Observable
 final class Store {
@@ -34,6 +38,8 @@ final class Store {
     private(set) var checked = false
 
     @ObservationIgnored private var updates: Task<Void, Never>?
+    /// The signed-in account's ID on the server, so a purchase is recorded under the right person. Set by the app.
+    @ObservationIgnored var accountID: () -> String? = { nil }
 
     var subscribed: Bool { activePlan != nil }
 
@@ -55,6 +61,54 @@ final class Store {
                 await self?.refresh()
             }
         }
+    }
+
+    // MARK: RevenueCat
+
+    /// Starts RevenueCat at launch. Off when no key is set, as in everyday test builds: purchases made
+    /// with Xcode's stand-in store are not real, and RevenueCat would refuse them.
+    static func startRevenueCat() {
+        #if DEBUG
+        if sample { return }
+        Purchases.logLevel = .debug
+        #else
+        Purchases.logLevel = .warn
+        #endif
+        let key = (Bundle.main.infoDictionary?["RevenueCatAPIKey"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !key.isEmpty, !Purchases.isConfigured else { return }
+        // The app completes its own purchases. RevenueCat watches and records them.
+        Purchases.configure(with: Configuration.Builder(withAPIKey: key)
+            .with(purchasesAreCompletedBy: .myApp, storeKitVersion: .storeKit2)
+            .build())
+    }
+
+    /// Puts purchases under the signed-in account, so the server knows whose they are.
+    /// With nobody signed in, RevenueCat goes back to a nameless ID.
+    func identify() async {
+        guard Purchases.isConfigured else { return }
+        let purchases = Purchases.shared
+        guard let id = accountID() else {
+            if !purchases.isAnonymous { _ = try? await purchases.logOut() }
+            return
+        }
+        guard purchases.appUserID != id, (try? await purchases.logIn(id)) != nil else { return }
+        // A subscription bought before RevenueCat was added is not in its records yet.
+        if subscribed { _ = try? await purchases.syncPurchases() }
+    }
+
+    /// Sends Apple's record of a subscription to RevenueCat again, for when the server doesn't know about it yet.
+    func resendSubscription() async {
+        await refresh()
+        guard subscribed, Purchases.isConfigured else { return }
+        await identify()
+        _ = try? await Purchases.shared.syncPurchases()
+    }
+
+    /// Tells RevenueCat about a purchase the app just made. A failure here never undoes the purchase.
+    private func record(_ result: Product.PurchaseResult) async {
+        guard Purchases.isConfigured else { return }
+        await identify()
+        _ = try? await Purchases.shared.recordPurchase(result)
     }
 
     // MARK: What to show
@@ -135,9 +189,12 @@ final class Store {
     func purchase(_ plan: Plan) async throws -> Bool {
         if products[plan] == nil { await loadProducts() }
         guard let product = products[plan] else { throw Failure.unavailable }
-        switch try await product.purchase() {
+        let outcome = try await product.purchase()
+        switch outcome {
         case .success(let result):
             guard case .verified(let transaction) = result else { throw Failure.unverified }
+            // RevenueCat is told before the purchase is marked as handled, as its SDK asks.
+            await record(outcome)
             await transaction.finish()
             await refresh()
             return subscribed
@@ -152,6 +209,10 @@ final class Store {
     func restore() async -> Bool {
         try? await AppStore.sync()
         await refresh()
+        if subscribed, Purchases.isConfigured {
+            await identify()
+            _ = try? await Purchases.shared.syncPurchases()
+        }
         return subscribed
     }
 }

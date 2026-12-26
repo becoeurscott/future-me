@@ -4,6 +4,11 @@ options:
   deploymentTarget:
     iOS: "17.0"
   createIntermediateGroups: true
+# RevenueCat keeps a record of each purchase and tells the server about it. The app still buys through StoreKit.
+packages:
+  RevenueCat:
+    url: https://github.com/RevenueCat/purchases-ios-spm.git
+    from: "5.115.1"
 targets:
   FutureYou:
     type: application
@@ -15,6 +20,8 @@ targets:
         buildPhase: resources
     dependencies:
       - target: FutureYouWidget
+      - package: RevenueCat
+        product: RevenueCat
     # Running from Xcode uses the stand-in store, so the plans can be bought without an Apple account.
     scheme:
       testTargets:
@@ -42,6 +49,8 @@ targets:
         ElevenLabsModel: $(ELEVENLABS_MODEL)
         # The Future You server, without "https://". Empty runs the app on its local stand-in.
         FutureYouServerHost: $(FUTUREYOU_SERVER_HOST)
+        # RevenueCat's public key for this app (starts with "appl_"). Empty leaves RevenueCat off.
+        RevenueCatAPIKey: $(REVENUECAT_API_KEY)
         # Lets a test build reach a server on this computer. It allows nothing on the internet.
         NSAppTransportSecurity:
           NSAllowsLocalNetworking: true

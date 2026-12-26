@@ -59,7 +59,7 @@ async function call(path: string, init: RequestInit): Promise<Response> {
 }
 
 /** What is sent to be spoken. Models that take cues get the slow, heartfelt delivery written in. */
-function spokenText(text: string, situation: Situation, voiceId: string): string {
+export function spokenText(text: string, situation: Situation, voiceId: string): string {
   if (!takesTags()) return text;
   const cued = perform(text, situation);
   // Someone's own voice keeps its own character: slow and warm, but never told to act like another voice.

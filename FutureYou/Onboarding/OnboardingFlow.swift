@@ -44,7 +44,10 @@ struct OnboardingFlow: View {
             .onAppear(perform: begin)
             // Every answer is saved as it is given: closing the app loses nothing.
             .onChange(of: draft) { save() }
-            .onChange(of: step) { save() }
+            .onChange(of: step) {
+                save()
+                report()
+            }
             .fullScreenCover(isPresented: $showSupport) { SupportView() }
     }
 
@@ -229,6 +232,21 @@ struct OnboardingFlow: View {
         guard started, step != .welcome else { return }
         let saved = SavedSetup(draft: draft, step: step.key, askedAbout: askedAbout)
         if let data = try? JSONEncoder().encode(saved) { UserDefaults.standard.set(data, forKey: AppState.setupKey) }
+    }
+
+    /// Tells the server which setup screens have been opened, so we can see where setup is hard to finish.
+    /// Only the screens are sent, never an answer.
+    private func report() {
+        guard started else { return }
+        let path = Self.path(for: draft)
+        // The screens after the summary are not on the path: everything before them has been seen.
+        var seen = Array(path.prefix((place ?? path.count - 1) + 1))
+        if place == nil { seen.append(step) }
+        let keys = seen.compactMap { step -> String? in
+            if case .followUp = step { return nil }
+            return step.key
+        }
+        Task { [api = app.api] in await api.reportSetup(steps: keys) }
     }
 
     private func begin() {

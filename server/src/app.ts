@@ -7,15 +7,16 @@ import { issueSession, readSession, verifyAppleToken } from "./auth.ts";
 import { config } from "./config.ts";
 import { addDays, localDay, localMinutes, lostStreak, messageMinutes, streak, trainingStreak, weekdayIndex } from "./day.ts";
 import { registerAdmin } from "./admin.ts";
+import { appStatus, knownStep, loadLock } from "./lock.ts";
 import type { DB } from "./db.ts";
 import { lessonsFor } from "./lessons.ts";
 import { answersWithoutFaith, catalogueFile, findQuestion } from "./questions.ts";
 import { needsSupport, supportResources } from "./safety.ts";
 import { recapScript, sampleLine } from "./scripts.ts";
 import { profileSchema, typedText, type Profile, type Situation } from "./types.ts";
-import { cloneVoice, removeVoice, speak, speechKey, transcribe, voiceConfigured, VoiceError } from "./voice.ts";
+import { cloneVoice, removeVoice, speak, speechKey, spokenText, transcribe, voiceConfigured, VoiceError } from "./voice.ts";
 import { currentVoiceId, isReadyVoice, readyVoices, standardVoiceId, withCurrentVoice } from "./voices.ts";
-import { askBack, writeMessage } from "./writer.ts";
+import { askBack, describe, writeMessage, type Meter, type WritingContext } from "./writer.ts";
 
 declare module "fastify" {
   interface FastifyRequest {
@@ -117,6 +118,20 @@ export async function buildApp(db: DB, options: { logger?: boolean; now?: () => 
     return rows.length > 0;
   }
 
+  /** Keeps count of what a person's use of the AI writer and the voice costs us: calls, tokens and characters. Never stops a request. */
+  async function charge(userId: string, day: string, kind: string, used: { tokensIn?: number; tokensOut?: number; characters?: number }): Promise<void> {
+    await db
+      .query(
+        `insert into spend (user_id, day, kind, calls, tokens_in, tokens_out, characters) values ($1, $2, $3, 1, $4, $5, $6)
+         on conflict (user_id, day, kind) do update set calls = spend.calls + 1, tokens_in = spend.tokens_in + excluded.tokens_in,
+           tokens_out = spend.tokens_out + excluded.tokens_out, characters = spend.characters + excluded.characters`,
+        [userId, day, kind, used.tokensIn ?? 0, used.tokensOut ?? 0, used.characters ?? 0],
+      )
+      .catch(() => app.log.warn("usage could not be counted"));
+  }
+  const meterFor = (userId: string, day: string): Meter => (step, tokensIn, tokensOut) => void charge(userId, day, step, { tokensIn, tokensOut });
+  const utcDay = () => now().toISOString().slice(0, 10);
+
   /** Which kind of day today is for this user. */
   async function situationFor(userId: string, profile: Profile, today: string): Promise<{ situation: Situation; trained: Set<string> }> {
     const rows = await db.query<{ day: string }>("select day from checkins where user_id = $1 and trained", [userId]);
@@ -151,8 +166,8 @@ export async function buildApp(db: DB, options: { logger?: boolean; now?: () => 
     return learn({ today, plannedDays: profile.trainingDays, messages: kept(messages), checkIns: kept(checkIns), notes: kept(notes) });
   }
 
-  /** Writes one message and stores it. If the same slot was written meanwhile, that one is returned. */
-  async function createMessage(userId: string, profile: Profile, situation: Situation, slot: number | null, today: string, trained: Set<string>, wait?: number): Promise<MessageRow> {
+  /** Everything the writer is given about one person for one message. */
+  async function writingContext(userId: string, profile: Profile, situation: Situation, slot: number | null, today: string, trained: Set<string>): Promise<WritingContext> {
     const since = addDays(today, -7);
     const [{ heard, restored }, checkIns, themes, voice, behaviour, used, notes, feedback] = await Promise.all([
       streakDays(userId),
@@ -167,27 +182,42 @@ export async function buildApp(db: DB, options: { logger?: boolean; now?: () => 
       db.query<{ day: string; mood: string | null; text: string }>("select day, mood, text from notes where user_id = $1 order by created_at desc limit 12", [userId]),
       db.query<{ theme: string; feedback: string }>("select theme, feedback from messages where user_id = $1 and feedback is not null order by created_at desc limit 6", [userId]),
     ]);
+    return {
+      profile,
+      situation,
+      slot,
+      aboutMe: voice[0]?.about_me ?? "",
+      listeningStreak: streak(heard, restored, today),
+      trainingStreak: trainingStreak(trained, profile.trainingDays, today),
+      daysDone: trained.size,
+      notes: notes.map((note) => (note.day === today ? { ...note, day: `${note.day} (today)` } : note)),
+      feedback,
+      recentCheckIns: checkIns,
+      recentThemes: themes.map((row) => row.theme),
+      recentApproaches: used.slice(0, 4).flatMap((row) => row.approach ?? []),
+      behaviour,
+      lessons: lessonsFor(profile, used.flatMap((row) => row.lesson ?? [])),
+    };
+  }
 
+  /** For the admin dashboard: exactly what the writer would be given for this person's next message. Null before setup. */
+  async function briefFor(userId: string): Promise<{ situation: Situation; brief: unknown; noticed: string[] } | null> {
+    const profile = await loadProfile(userId);
+    if (!profile) return null;
+    const { today } = clock(profile);
+    const { situation, trained } = await situationFor(userId, profile, today);
+    const context = await writingContext(userId, profile, situation, 0, today, trained);
+    return { situation, brief: JSON.parse(describe(context)), noticed: context.behaviour.noticed };
+  }
+
+  /** Writes one message and stores it. If the same slot was written meanwhile, that one is returned. */
+  async function createMessage(userId: string, profile: Profile, situation: Situation, slot: number | null, today: string, trained: Set<string>, wait?: number): Promise<MessageRow> {
     const written = await writeMessage(
-      {
-        profile,
-        situation,
-        slot,
-        aboutMe: voice[0]?.about_me ?? "",
-        listeningStreak: streak(heard, restored, today),
-        trainingStreak: trainingStreak(trained, profile.trainingDays, today),
-        daysDone: trained.size,
-        notes: notes.map((note) => (note.day === today ? { ...note, day: `${note.day} (today)` } : note)),
-        feedback,
-        recentCheckIns: checkIns,
-        recentThemes: themes.map((row) => row.theme),
-        recentApproaches: used.slice(0, 4).flatMap((row) => row.approach ?? []),
-        behaviour,
-        lessons: lessonsFor(profile, used.flatMap((row) => row.lesson ?? [])),
-      },
+      await writingContext(userId, profile, situation, slot, today, trained),
       Math.round(Date.parse(`${today}T00:00:00Z`) / 86_400_000) + (slot ?? 0),
       (note) => app.log.warn(note),
       wait,
+      meterFor(userId, today),
     );
 
     const inserted = await db.query<MessageRow>(
@@ -206,6 +236,7 @@ export async function buildApp(db: DB, options: { logger?: boolean; now?: () => 
     const cached = await db.query<{ bytes: Uint8Array }>("select bytes from audio where key = $1", [key]);
     if (cached[0]) return Buffer.from(cached[0].bytes);
     const bytes = await speak(text, situation, voiceId);
+    void charge(userId, utcDay(), "voice", { characters: spokenText(text, situation, voiceId).length });
     await db.query("insert into audio (key, user_id, bytes) values ($1, $2, $3) on conflict (key) do nothing", [key, userId, bytes]);
     return bytes;
   }
@@ -286,14 +317,23 @@ export async function buildApp(db: DB, options: { logger?: boolean; now?: () => 
         event: z.object({
           id: z.string(),
           type: z.string(),
-          app_user_id: z.string(),
+          // Some events, such as a transfer between accounts, name no single person.
+          app_user_id: z.string().nullish(),
           product_id: z.string().nullish(),
           expiration_at_ms: z.number().nullish(),
+          price: z.number().nullish(),
+          currency: z.string().nullish(),
+          period_type: z.string().nullish(),
+          store: z.string().nullish(),
+          environment: z.string().nullish(),
+          event_timestamp_ms: z.number().nullish(),
         }),
       })
       .safeParse(request.body);
     if (!body.success) return fail(reply, 400, "invalid_request");
     const event = body.data.event;
+    // RevenueCat's "send test event" button carries a made-up purchase. It is answered and nothing is kept.
+    if (event.type === "TEST") return { ok: true, test: true };
 
     // Each event is applied once, however many times it is delivered.
     const fresh = await db.query("insert into webhook_events (id) values ($1) on conflict do nothing returning id", [event.id]);
@@ -301,6 +341,20 @@ export async function buildApp(db: DB, options: { logger?: boolean; now?: () => 
 
     const user = z.uuid().safeParse(event.app_user_id);
     const known = user.success ? await db.query("select 1 from users where id = $1", [user.data]) : [];
+    const happened = new Date(event.event_timestamp_ms ?? now().getTime()).toISOString();
+
+    // Money in and money back, in US dollars before the store's cut. Only a purchase or renewal counts as
+    // money in and only a cancellation with a negative price (a refund) as money back, so nothing is counted twice.
+    const paid = ["INITIAL_PURCHASE", "RENEWAL", "NON_RENEWING_PURCHASE"].includes(event.type) && (event.price ?? 0) > 0;
+    const refunded = event.type === "CANCELLATION" && (event.price ?? 0) < 0;
+    if (paid || refunded) {
+      await db.query(
+        `insert into payments (event_id, user_id, kind, product, usd, currency, period, store, sandbox, at)
+         values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10::timestamptz) on conflict do nothing`,
+        [event.id, known.length ? user.data : null, refunded ? "REFUND" : event.type, event.product_id ?? null, event.price, event.currency ?? null,
+          event.period_type ?? null, event.store ?? null, event.environment === "SANDBOX", happened],
+      );
+    }
     if (known.length === 0) return { ok: true, ignored: "unknown_user" };
 
     const expires = event.expiration_at_ms ? new Date(event.expiration_at_ms) : null;
@@ -311,13 +365,26 @@ export async function buildApp(db: DB, options: { logger?: boolean; now?: () => 
     if (event.type === "NON_RENEWING_PURCHASE" && event.product_id?.includes("streak_restore")) {
       await db.query("update users set restore_credits = restore_credits + 1 where id = $1", [user.data]);
     } else if (status[event.type]) {
+      // Events can arrive late and out of order. One that is older than what is already stored changes nothing,
+      // so an old "ended" never undoes a newer renewal.
       await db.query(
-        `insert into subscriptions (user_id, status, product, expires_at) values ($1, $2, $3, $4)
-         on conflict (user_id) do update set status = excluded.status, product = excluded.product, expires_at = excluded.expires_at, updated_at = now()`,
-        [user.data, status[event.type], event.product_id ?? null, expires],
+        `insert into subscriptions (user_id, status, product, expires_at, event_at) values ($1, $2, $3, $4, $5::timestamptz)
+         on conflict (user_id) do update set status = excluded.status, product = excluded.product, expires_at = excluded.expires_at,
+           event_at = excluded.event_at, updated_at = now()
+         where subscriptions.event_at is null or subscriptions.event_at <= excluded.event_at`,
+        [user.data, status[event.type], event.product_id ?? null, expires, happened],
       );
     }
     return { ok: true };
+  });
+
+  // Whether this build of the app may run. The dashboard can pause the app or ask old builds to update.
+  // Nothing personal: the app asks before anyone has signed in, and carries on if it gets no answer.
+  app.get("/app/status", async (request) => {
+    // The app sends its build number in a header; a link can carry it as ?build= too.
+    const sent = (request.query as { build?: unknown }).build ?? request.headers["x-app-build"];
+    const build = z.coerce.number().int().min(0).max(1_000_000).safeParse(sent);
+    return appStatus(await loadLock(db), sent !== undefined && build.success ? build.data : null);
   });
 
   // The setup questions. Nothing personal: the app reads them before anyone has signed in.
@@ -329,9 +396,17 @@ export async function buildApp(db: DB, options: { logger?: boolean; now?: () => 
     api.addHook("preHandler", async (request, reply) => {
       const header = request.headers.authorization ?? "";
       const userId = header.startsWith("Bearer ") ? await readSession(header.slice(7)) : null;
-      const known = userId ? await db.query("select 1 from users where id = $1", [userId]) : [];
-      if (!userId || known.length === 0) return fail(reply, 401, "sign_in_required");
+      const known = userId ? await db.query<{ app_build: string | null; seen_at: Date | null }>("select app_build, seen_at from users where id = $1", [userId]) : [];
+      if (!userId || !known[0]) return fail(reply, 401, "sign_in_required");
       request.userId = userId;
+
+      // When they last opened the app and with which build, noted at most once an hour.
+      const sent = String(request.headers["x-app-build"] ?? "");
+      const build = /^\d{1,7}$/.test(sent) ? sent : known[0].app_build;
+      const at = now();
+      if (build !== known[0].app_build || !known[0].seen_at || at.getTime() - known[0].seen_at.getTime() > 3_600_000) {
+        await db.query("update users set app_build = $2, seen_at = $3::timestamptz where id = $1", [userId, build, at.toISOString()]);
+      }
     });
 
     /** Sends back the profile or a "set up first" error. */
@@ -371,6 +446,21 @@ export async function buildApp(db: DB, options: { logger?: boolean; now?: () => 
       return { profile };
     });
 
+    // Setup: which screen they have reached, so we can see where setup is hard to finish. Never what they answered.
+    api.post("/setup/progress", async (request, reply) => {
+      const body = z.object({ steps: z.array(z.string().max(60)).min(1).max(80) }).safeParse(request.body);
+      if (!body.success) return fail(reply, 400, "invalid_request");
+      // Only screens the app really has are kept, so nothing a person typed can arrive this way.
+      const steps = [...new Set(body.data.steps.filter(knownStep))];
+      if (steps.length > 0) {
+        await db.query(
+          "insert into setup_steps (user_id, step, reached_at) select $1, step, $3::timestamptz from unnest($2::text[]) as step on conflict do nothing",
+          [request.userId, steps, now().toISOString()],
+        );
+      }
+      return { ok: true };
+    });
+
     // Setup: a question or two back about something the person wrote. Nothing is stored here.
     api.post("/onboarding/follow-up", async (request, reply) => {
       const body = z
@@ -385,7 +475,7 @@ export async function buildApp(db: DB, options: { logger?: boolean; now?: () => 
       if (needsSupport(body.data.text)) return fail(reply, 422, "support", { resources: supportResources });
       if (!(await spend(request.userId, now().toISOString().slice(0, 10), "follow-up", followUpsPerDay))) return { questions: [] };
       const already = answersWithoutFaith(body.data.answered);
-      return { questions: await askBack(question.title, body.data.text, already, (note) => app.log.warn(note)) };
+      return { questions: await askBack(question.title, body.data.text, already, (note) => app.log.warn(note), meterFor(request.userId, utcDay())) };
     });
 
     // "How are you really doing?" and what the app remembers
@@ -493,6 +583,7 @@ export async function buildApp(db: DB, options: { logger?: boolean; now?: () => 
       if (voiceConfigured()) {
         try {
           const text = await transcribe(recording);
+          void charge(request.userId, utcDay(), "transcribe", {});
           support = needsSupport(text);
           aboutMe = support ? "" : text;
         } catch (error) {
@@ -515,6 +606,7 @@ export async function buildApp(db: DB, options: { logger?: boolean; now?: () => 
       try {
         // The voice is named with a random tag, never with the person's name.
         const voiceId = await cloneVoice(Buffer.from(row.recording), `Morrow me voice ${randomUUID().slice(0, 6)}`);
+        void charge(request.userId, utcDay(), "clone", {});
         // The original recording is removed once the voice copy exists.
         await db.query("update voices set voice_id = $2, recording = null where user_id = $1", [request.userId, voiceId]);
         if (row.voice_id) await removeVoice(row.voice_id).catch(() => app.log.warn("an old voice copy could not be removed"));
@@ -606,6 +698,8 @@ export async function buildApp(db: DB, options: { logger?: boolean; now?: () => 
     api.post("/messages/on-demand", async (request, reply) => {
       const profile = await requireProfile(request.userId, reply);
       if (!profile) return;
+      // Each one costs an AI call and a voice call, so only people who pay can ask for extras.
+      if (config.requireSubscription && !(await subscriptionActive(request.userId))) return fail(reply, 402, "subscription_required");
       const { today } = clock(profile);
       const used = await db.query<{ count: string }>("select count(*) as count from messages where user_id = $1 and day = $2 and slot is null", [request.userId, today]);
       const count = Number(used[0]?.count ?? 0);
@@ -782,7 +876,7 @@ export async function buildApp(db: DB, options: { logger?: boolean; now?: () => 
   });
 
   // The admin dashboard, at /admin. Not there at all unless ADMIN_PASSWORD is set.
-  await registerAdmin(app, { db, now, deleteAccount });
+  await registerAdmin(app, { db, now, deleteAccount, briefFor });
 
   return app;
 }

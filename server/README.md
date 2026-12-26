@@ -34,18 +34,44 @@ Set `ADMIN_PASSWORD` (12 characters or more) and open `/admin` on the server, fo
 | Screen | What it is for |
 |---|---|
 | Overview | People, subscribers, how many messages are heard, new accounts, each of the last seven days. |
-| People | Find someone by first name. See their streak, setup and subscription. Give a streak restore or delete the account. |
+| People | Find someone by first name. Their streak, schedule and next message, subscription and payments, usage, and where they stopped in setup. Tabs show their setup answers, daily feedback, messages and what the AI writer is given about them. Give a streak restore or delete the account. |
+| Where people stop | How many people get from a new account to a subscription, and which setup screen loses the most. |
 | Messages | How messages were made and how they landed: heard, rated, which approach works, how often the built-in scripts stepped in. |
-| Subscriptions | Who pays, what ends soon, updates received from RevenueCat, streak restores. |
+| Revenue | Money in and refunds as RevenueCat reports them, by day, product and person. Who pays now and what ends soon. |
+| Usage | Who opens the app and listens, and what that takes: AI writer tokens and characters spoken, overall and for the people who use the most. |
 | Voices | Which of the ten voices people pick, voice copies and saved audio. |
 | Setup questions | What the app asks and how many people answer each question. |
+| AI writer | The rules the writer and its check follow, what each kind of day tells it, and the lessons from reels. |
+| App lock | Pause the app for everyone, or ask builds older than a number to update. |
 | System | Which keys are set, the switches, what is stored. |
 
-It shows numbers and settings, and first names so a person can be found. It never shows what people wrote or what their messages say: no message text, daily answers, setup answers or voice transcripts. Keep it that way when adding to `src/admin.ts`.
+The lists and totals show numbers and first names. What a person wrote and heard is sent by one route only, `/admin/api/people/:id/private`, and each use is written to the server log. Keep private words out of every other route in `src/admin.ts`.
+
+Three things on the dashboard fill in only from this version on:
+
+- **Revenue and paid status** come from RevenueCat's webhook. App builds with the RevenueCat SDK report each purchase under the person's account ID; see "Purchases and RevenueCat" below for the three settings that finish the connection.
+- **Setup screens, app build and last opened** come from app builds that include the reporting (`POST /setup/progress` and the `X-App-Build` header).
+- **Tokens and characters** are counted as messages are written and spoken. Nothing is counted for earlier days.
+
+The app lock is obeyed only by builds that ask `GET /app/status`. A build that gets no answer opens as usual.
 
 The page is three files in `admin/` (no build step), served by `src/admin.ts`. When you deploy, ship the `admin/` folder next to `dist/`. It loads its font from Google Fonts. Signing in sets a cookie that lasts 12 hours; eight wrong passwords from one address mean a ten-minute wait. `SESSION_SECRET` signs that cookie too, so set it in production.
 
 `npm run admin:demo` opens the dashboard on `http://localhost:8788/admin` with made-up people, kept in memory, to look around without touching real data.
+
+## Purchases and RevenueCat
+
+The app buys and restores through StoreKit, and decides on the phone who has access. The RevenueCat SDK only watches: it records each purchase under the person's account ID (the same ID as on this server) and RevenueCat then calls `POST /webhooks/subscription`. That is how the dashboard knows who pays, what it cost and what was refunded.
+
+RevenueCat project "Morrow me": one App Store app (`com.ebenezer.futureme`), the yearly and weekly products, the `premium` entitlement, a `default` offering, and a webhook to this server. Three settings are not in this repository and have to be made by hand:
+
+1. **In RevenueCat, the app's In-App Purchase Key** (from App Store Connect, Users and Access, Integrations, In-App Purchase). Without it RevenueCat cannot check purchases with Apple and records none.
+2. **In RevenueCat, the webhook's Authorization header**: a long random value.
+3. **On this server, `REVENUECAT_WEBHOOK_SECRET`**: the same value. Until both are set the webhook is refused.
+
+The app's key is in `Config/Release.xcconfig` (`REVENUECAT_API_KEY`, a public key). Test builds leave it empty, so purchases made with Xcode's stand-in store are never sent. Payments made in Apple's sandbox, such as TestFlight, are kept apart and left out of the revenue totals.
+
+The webhook answers a test event without keeping it, accepts events that name no person, applies each event once, and ignores one that is older than what is already stored.
 
 ## Endpoints
 
@@ -57,7 +83,9 @@ All but the health, questions, sign-in and webhook routes need `Authorization: B
 | `GET /onboarding` | The setup questions and goals, from `src/onboarding.json`. Change that file to add, reorder or remove questions. |
 | `POST /auth/apple` | Checks a Sign in with Apple token and returns a session. An optional `authorizationCode` lets the server cancel Apple access later. |
 | `POST /auth/dev` | Test sign-in. Only when `DEV_LOGIN=1`, never in production. |
-| `POST /webhooks/subscription` | RevenueCat: subscription changes and bought streak restores. |
+| `POST /webhooks/subscription` | RevenueCat: subscription changes, bought streak restores, and the price of each payment or refund. |
+| `GET /app/status` | Whether this build may run: the app is paused, or the build (sent as `X-App-Build`) is too old. Set on the admin dashboard. |
+| `POST /setup/progress` | Which setup screens have been opened, never the answers. Shows where people stop. |
 | `GET /profile`, `PUT /profile` | The profile: name, goal, reasons, setup answers, schedule, time zone, who speaks, voice. |
 | `POST /onboarding/follow-up` | Up to two questions back about something the user wrote. Empty without a Claude key. Six a day. |
 | `POST /notes` | An answer to "How are you really doing?". Rewrites today's message if it hasn't been heard, once a day. |
@@ -73,7 +101,7 @@ All but the health, questions, sign-in and webhook routes need `Authorization: B
 | `GET /voices/:id/sample` | A hello line spoken in that voice, as the chosen person. |
 | `POST /messages/first` | The day-one message. Safe to ask for again during setup. |
 | `GET /messages/today` | Today's messages that have arrived, written if needed, plus the next time and the deadline. |
-| `POST /messages/on-demand` | An "I'm struggling" message. Two a day. |
+| `POST /messages/on-demand` | An "I'm struggling" message. Two a day. With `REQUIRE_SUBSCRIPTION=1`, 402 without an active subscription. |
 | `GET /messages` | History. |
 | `POST /messages/:id/heard` | Marks it heard. Counts for the streak only on the message's own day. |
 | `POST /messages/:id/favourite` | Adds or removes a favourite. |
@@ -112,4 +140,3 @@ The creators' words, the comments and all names stay on this computer. Instagram
 - Push notifications: tokens are stored, nothing is sent.
 - Scheduled jobs: messages are written when the app asks for them, not ahead of time.
 - Rate limiting, beyond the two-a-day limit on extra messages.
-- Analytics.

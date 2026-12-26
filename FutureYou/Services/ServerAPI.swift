@@ -160,6 +160,15 @@ final class ServerAPI: FutureYouAPI, RemoteAudio {
 
     var isSignedIn: Bool { token != nil }
 
+    /// The account's ID, read from the session the server gave out. It is the middle part of the token.
+    var accountID: String? {
+        guard let parts = token?.split(separator: "."), parts.count == 3 else { return nil }
+        var text = parts[1].replacingOccurrences(of: "-", with: "+").replacingOccurrences(of: "_", with: "/")
+        text += String(repeating: "=", count: (4 - text.count % 4) % 4)
+        guard let data = Data(base64Encoded: text) else { return nil }
+        return (try? JSONSerialization.jsonObject(with: data) as? [String: Any])?["sub"] as? String
+    }
+
     // MARK: Signing in
 
     func signInWithApple() async throws {
@@ -333,6 +342,23 @@ final class ServerAPI: FutureYouAPI, RemoteAudio {
         return voices.isEmpty ? nil : voices
     }
 
+    // MARK: Setup screens and the app lock
+
+    func reportSetup(steps: [String]) async {
+        // Before sign-in there is nobody to count. The screens are sent again with the next one after sign-in.
+        guard isSignedIn, !steps.isEmpty else { return }
+        _ = try? await send("POST", "/setup/progress", json: ["steps": steps], timeout: 10)
+    }
+
+    func appLock() async -> AppLock? {
+        guard let data = try? await send("GET", "/app/status", signedIn: false, timeout: 6) else { return nil }
+        let body = Self.object(data)
+        guard body["locked"] as? Bool == true else { return nil }
+        return AppLock(needsUpdate: body["reason"] as? String == "update",
+                       message: body["message"] as? String ?? "",
+                       updateURL: (body["updateUrl"] as? String).flatMap(URL.init(string:)))
+    }
+
     // MARK: Messages
 
     func firstMessage() async throws -> DailyMessage {
@@ -351,6 +377,8 @@ final class ServerAPI: FutureYouAPI, RemoteAudio {
             return try Self.message(in: try await send("POST", "/messages/on-demand"))
         } catch ServerError.refused(let status, _, _) where status == 429 {
             throw APIError.dailyLimitReached
+        } catch ServerError.refused(_, "subscription_required", _) {
+            throw APIError.subscriptionNotFound
         }
     }
 
@@ -464,6 +492,8 @@ final class ServerAPI: FutureYouAPI, RemoteAudio {
         var request = URLRequest(url: config.base.appendingPathComponent(path))
         request.httpMethod = method
         request.timeoutInterval = timeout
+        // The build number, so the server can ask a build that is too old to update.
+        if let build = Bundle.main.infoDictionary?["CFBundleVersion"] as? String { request.setValue(build, forHTTPHeaderField: "X-App-Build") }
         if signedIn {
             guard let token else { throw ServerError.signedOut }
             request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")

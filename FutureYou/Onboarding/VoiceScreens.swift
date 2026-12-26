@@ -289,6 +289,8 @@ struct FirstMessageView: View {
                 onHeard()
             }
         }
+        // Not when the voice could not be made: then they are asked after a later message.
+        .asksForRating(after: heard && note == nil ? message.id : nil, heard: { [Date()] }) { player.playedWell }
         .task {
             try? await Task.sleep(nanoseconds: 700_000_000)
             if !Task.isCancelled, !player.isCurrent(message.id) {

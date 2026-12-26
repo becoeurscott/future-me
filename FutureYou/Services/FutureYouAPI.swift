@@ -6,6 +6,8 @@ import Foundation
 protocol FutureYouAPI: AnyObject {
     /// True while the app runs against the local stand-in instead of the real server.
     var isPreview: Bool { get }
+    /// The signed-in account's ID on the server: a random ID, not a name or an email. Nil when signed out.
+    var accountID: String? { get }
 
     func signInWithApple() async throws                    // POST /auth/apple
     func saveProfile(_ profile: Profile) async throws      // PUT /profile
@@ -40,6 +42,25 @@ protocol FutureYouAPI: AnyObject {
     func deleteNote(_ id: UUID) async throws                   // DELETE /notes/:id
     /// The ready-made voices the server offers. Nil when it has none: the app then lists its own.
     func readyVoices() async throws -> [VoiceOption]?      // GET /voices
+    /// Tells the server which setup screens have been opened, never what was answered. Quietly does nothing when it can't.
+    func reportSetup(steps: [String]) async                    // POST /setup/progress
+    /// Set when the app is paused or this build must be updated. Nil when it may run, or when the server can't be reached.
+    func appLock() async -> AppLock?                           // GET /app/status
+}
+
+extension FutureYouAPI {
+    var accountID: String? { nil }
+    func reportSetup(steps: [String]) async {}
+    func appLock() async -> AppLock? { nil }
+}
+
+/// Why the app may not run for now, as set on the admin dashboard.
+struct AppLock: Equatable {
+    /// True when this build is too old. False when the app is paused for everyone.
+    var needsUpdate: Bool
+    var message: String
+    /// The App Store page, when an update is asked for.
+    var updateURL: URL?
 }
 
 /// What the server keeps about the user besides their profile.
@@ -53,10 +74,13 @@ struct Remembered {
 
 enum APIError: LocalizedError {
     case dailyLimitReached
+    /// The server has no record of an active subscription for this account.
+    case subscriptionNotFound
 
     var errorDescription: String? {
         switch self {
         case .dailyLimitReached: "You've used both extra messages for today."
+        case .subscriptionNotFound: "Your subscription hasn't been confirmed yet."
         }
     }
 }

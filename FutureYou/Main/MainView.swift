@@ -168,6 +168,9 @@ struct HomeView: View {
             app.absorbWidgetActions()
             Task { await app.loadTodayMessage() }
         }
+        .asksForRating(after: app.justHeard, heard: { app.heardDates }) {
+            !showCheckIn && !showStruggle && !showTell && app.player.playedWell
+        }
         .sheet(isPresented: $showCheckIn) { CheckInView() }
         .sheet(isPresented: $showStruggle) { StruggleView() }
         .sheet(isPresented: $showTell) { TellView() }
@@ -401,9 +404,16 @@ struct DayMark: View {
 
 struct StruggleView: View {
     @Environment(AppState.self) private var app
+    @Environment(Store.self) private var store
     @Environment(\.dismiss) private var dismiss
     @State private var message: DailyMessage?
-    @State private var limitReached = false
+    @State private var problem: Problem?
+    /// The screen was closed while a message was being written: it is kept in History, not spoken.
+    @State private var closed = false
+    @State private var heard = false
+
+    /// Why there is no message. Each has its own words, so nobody is told something untrue in a hard moment.
+    private enum Problem { case limitReached, notConfirmed, failed }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -418,19 +428,24 @@ struct StruggleView: View {
                 VStack(spacing: 18) {
                     if let message {
                         MessageAura(id: message.id, text: message.script, size: 236, situation: message.situation)
-                        CaptionText(text: message.script)
-                            .card(padding: 22)
-                            .arrive(1)
+                        if let note = app.player.voiceNote {
+                            Label(note, systemImage: "exclamationmark.circle.fill")
+                                .font(.fy(13, .medium))
+                                .foregroundStyle(Theme.accentDeep)
+                                .fixedSize(horizontal: false, vertical: true)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                        // The words appear once the message has been heard to the end, or at once when it can't be spoken.
+                        if heard || app.player.voiceNote != nil {
+                            CaptionText(text: message.script)
+                                .card(padding: 22)
+                                .transition(.opacity.combined(with: .offset(y: 18)))
+                        }
                         AILabel(line: app.profile.voiceLine)
                             .arrive(2, .fade)
-                    } else if limitReached {
-                        VStack(alignment: .leading, spacing: 10) {
-                            Text("You've had both extra messages today").font(.fy(20, .medium))
-                            Text("They're saved in History, so you can hear them again. A new message arrives tomorrow morning.")
-                                .font(.fy(15)).foregroundStyle(Theme.inkSoft)
-                        }
-                        .card(padding: 22)
-                        .arrive(0)
+                    } else if let problem {
+                        problemCard(problem)
+                            .arrive(0)
                     } else {
                         ZStack {
                             OrbitRings(progress: 1, spinning: true).frame(width: 220, height: 220)
@@ -444,8 +459,10 @@ struct StruggleView: View {
                             .arrive(3, .fade)
                     }
 
-                    Text("\(app.onDemandLeft) of 2 extra messages left today")
-                        .font(.fy(12)).foregroundStyle(Theme.inkSoft)
+                    if problem == nil {
+                        Text("\(app.onDemandLeft) of 2 extra messages left today")
+                            .font(.fy(12)).foregroundStyle(Theme.inkSoft)
+                    }
                 }
                 .padding(.horizontal, 20)
                 .padding(.vertical, 16)
@@ -455,15 +472,62 @@ struct StruggleView: View {
         .foregroundStyle(Theme.ink)
         .task {
             app.player.stop()
-            do {
-                let new = try await app.requestStrugglingMessage()
-                withAnimation(Motion.arrive) { message = new }
-                app.player.toggle(id: new.id, text: new.script, situation: new.situation)
-            } catch {
-                withAnimation(Motion.arrive) { limitReached = true }
+            await ask()
+        }
+        .onChange(of: app.player.progress) { _, progress in
+            if progress >= 1, let message, app.player.isCurrent(message.id), !heard {
+                withAnimation(Motion.arrive) { heard = true }
             }
         }
-        .onDisappear { app.player.stop() }
+        .onDisappear {
+            closed = true
+            app.player.stop()
+        }
+    }
+
+    private func ask() async {
+        do {
+            let new = try await app.requestStrugglingMessage()
+            withAnimation(Motion.arrive) { message = new }
+            if !closed { app.player.toggle(id: new.id, text: new.script, situation: new.situation) }
+        } catch APIError.dailyLimitReached {
+            withAnimation(Motion.arrive) { problem = .limitReached }
+        } catch APIError.subscriptionNotFound {
+            withAnimation(Motion.arrive) { problem = .notConfirmed }
+        } catch {
+            withAnimation(Motion.arrive) { problem = .failed }
+        }
+    }
+
+    private func problemCard(_ problem: Problem) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            switch problem {
+            case .limitReached:
+                Text("You've had both extra messages today").font(.fy(20, .medium))
+                Text("They're saved in History, so you can hear them again. A new message arrives tomorrow morning.")
+                    .font(.fy(15)).foregroundStyle(Theme.inkSoft)
+            case .notConfirmed:
+                Text("Your subscription isn't confirmed yet").font(.fy(20, .medium))
+                Text("This can take a minute after you subscribe. Your earlier messages are in History, ready to hear now.")
+                    .font(.fy(15)).foregroundStyle(Theme.inkSoft)
+            case .failed:
+                Text("That message didn't come through").font(.fy(20, .medium))
+                Text("Check your connection and try again. Your earlier messages are in History, ready to hear now.")
+                    .font(.fy(15)).foregroundStyle(Theme.inkSoft)
+            }
+            if problem != .limitReached {
+                PillButton(title: "Try again", icon: "arrow.clockwise") {
+                    withAnimation(Motion.arrive) { self.problem = nil }
+                    Task {
+                        if problem == .notConfirmed { await store.resendSubscription() }
+                        await ask()
+                    }
+                }
+                .padding(.top, 6)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .card(padding: 22)
     }
 }
 

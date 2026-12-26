@@ -12,6 +12,7 @@ delete process.env.ANTHROPIC_AUTH_TOKEN;
 delete process.env.ELEVENLABS_API_KEY;
 
 const { buildApp } = await import("../src/app.ts");
+const { config } = await import("../src/config.ts");
 const { openDatabase } = await import("../src/db.ts");
 const { addDays, localDay } = await import("../src/day.ts");
 const { acceptable, describe } = await import("../src/writer.ts");
@@ -124,6 +125,35 @@ test("on-demand messages stop at two a day", async () => {
   assert.equal((await call("POST", "/messages/on-demand")).json().message.situation, "struggling");
   assert.equal((await call("POST", "/messages/on-demand")).statusCode, 429);
   assert.equal((await call("GET", "/messages")).json().messages.length, 2);
+});
+
+test("extra messages need a subscription when the server asks for one", async () => {
+  const { userId, call } = await signIn();
+  await call("PUT", "/profile", profile);
+  const event = (id: string, type: string, expires: number) =>
+    app.inject({ method: "POST", url: "/webhooks/subscription", headers: { authorization: "test-webhook-secret" }, payload: { event: { id, type, app_user_id: userId, product_id: "yearly", expiration_at_ms: expires } } });
+  const written = async () => (await call("GET", "/messages")).json().messages.length;
+  const later = clockNow.getTime() + 86_400_000;
+  config.requireSubscription = true;
+  try {
+    assert.equal((await call("POST", "/messages/first")).statusCode, 200, "the first message stays free");
+    const refused = await call("POST", "/messages/on-demand");
+    assert.equal(refused.statusCode, 402);
+    assert.equal(refused.json().error, "subscription_required");
+    assert.equal(await written(), 1, "nothing is written for someone who hasn't paid");
+
+    await event("extra_1", "INITIAL_PURCHASE", later);
+    assert.equal((await call("POST", "/messages/on-demand")).json().left, 1, "the refusal used up none of the two");
+    await event("extra_2", "CANCELLATION", later);
+    assert.equal((await call("POST", "/messages/on-demand")).json().left, 0, "cancelled, but paid until the period ends");
+    assert.equal((await call("POST", "/messages/on-demand")).statusCode, 429, "two a day for people who pay too");
+
+    await event("extra_3", "EXPIRATION", clockNow.getTime() - 1000);
+    assert.equal((await call("POST", "/messages/on-demand")).statusCode, 402);
+    assert.equal(await written(), 3);
+  } finally {
+    config.requireSubscription = false;
+  }
 });
 
 test("a missed day resets the streak; first restore is free, the next needs a credit", async () => {

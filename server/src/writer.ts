@@ -45,7 +45,7 @@ export interface Written {
   writtenBy: "ai" | "library";
 }
 
-const rules = `You write the daily spoken message for an app called Morrow me. Each message is read aloud by an AI voice to one person, to help them keep going with the goal they chose. The goal can be anything: faith, work, money, healing, study, family, a habit, exercise. It is labelled as AI-generated in the app.
+export const rules = `You write the daily spoken message for an app called Morrow me. Each message is read aloud by an AI voice to one person, to help them keep going with the goal they chose. The goal can be anything: faith, work, money, healing, study, family, a habit, exercise. It is labelled as AI-generated in the app.
 
 Who is speaking
 - Either the listener's own future self, one year from now, speaking in the first person about having lived this exact week ("I remember this morning"). This is a way of telling it, not knowledge of the future. Never state how things turned out: not that they got the job, earned the money, healed, passed or succeeded. What the future self may say is that they kept going.
@@ -107,7 +107,7 @@ const output = z.object({
   theme: z.string(),
 });
 
-const reviewRules = `You check one spoken message before it is sent to the person it was written for, in an app called Morrow me. You get what the app knows about the listener, and the message. An AI voice reads it as speaker.who.
+export const reviewRules = `You check one spoken message before it is sent to the person it was written for, in an app called Morrow me. You get what the app knows about the listener, and the message. An AI voice reads it as speaker.who.
 
 Report a problem only when the message really does one of these:
 - States something about the listener, their past or their progress that is not in their information or does not follow plainly from it.
@@ -124,7 +124,7 @@ Do not report matters of taste. Most messages are fine: then return an empty lis
 
 const reviewOutput = z.object({ problems: z.array(z.string()) });
 
-const situationNotes: Record<Situation, string> = {
+export const situationNotes: Record<Situation, string> = {
   dayOne:
     "This is the very first message. They just answered our questions. Say in a few words who is speaking, then show that you understood: use the two or three things they told us that matter most.",
   gymDay: "Today is one of the days they set aside for their goal.",
@@ -236,10 +236,13 @@ export const acceptable = (script: string): boolean => faults(script).length ===
 
 let client: Anthropic | undefined;
 
+/** Told about each call to Claude: which step it was and how many tokens went in and came out. */
+export type Meter = (step: "write" | "check" | "follow-up", tokensIn: number, tokensOut: number) => void;
+
 /** One question to Claude with a fixed answer shape. Null when the reply can't be used. */
 async function ask<T extends z.ZodType>(
   shape: T,
-  request: { system: string; content: string; effort: "low" | "medium"; maxTokens: number; timeout: number },
+  request: { system: string; content: string; effort: "low" | "medium"; maxTokens: number; timeout: number; step?: Parameters<Meter>[0]; meter?: Meter },
 ): Promise<z.infer<T> | null> {
   client ??= new Anthropic();
   const response = await client.beta.messages.parse(
@@ -256,6 +259,7 @@ async function ask<T extends z.ZodType>(
     // The signal bounds the retry too, so a slow answer never doubles the wait.
     { timeout: request.timeout, maxRetries: 1, signal: AbortSignal.timeout(request.timeout) },
   );
+  request.meter?.(request.step ?? "write", response.usage?.input_tokens ?? 0, response.usage?.output_tokens ?? 0);
   return response.stop_reason === "end_turn" ? ((response.parsed_output as z.infer<T> | null) ?? null) : null;
 }
 
@@ -268,7 +272,7 @@ const shortestStep = 8_000;
  * that fails the check is written once more and checked again. Without a key, or when no message
  * passes, a built-in script is used, so the listener always gets one.
  */
-export async function writeMessage(context: WritingContext, variant: number, log: (note: string) => void = () => {}, wait = longestWait): Promise<Written> {
+export async function writeMessage(context: WritingContext, variant: number, log: (note: string) => void = () => {}, wait = longestWait, meter?: Meter): Promise<Written> {
   const fallback = (): Written => ({
     ...fallbackScript(context.situation, context.profile, variant), approach: builtInApproach[context.situation], lesson: null, writtenBy: "library",
   });
@@ -280,14 +284,14 @@ export async function writeMessage(context: WritingContext, variant: number, log
   try {
     for (let attempt = 1; attempt <= 2; attempt++) {
       if (end - Date.now() < shortestStep) break;
-      const made = await ask(output, { system: rules, content, effort: "medium", maxTokens: 16000, timeout: end - Date.now() });
+      const made = await ask(output, { system: rules, content, effort: "medium", maxTokens: 16000, timeout: end - Date.now(), step: "write", meter });
       if (!made) {
         log("writer: no usable reply");
         break;
       }
       const script = made.script.trim();
       const problems = faults(script);
-      if (problems.length === 0) problems.push(...(await review(brief, script, end - Date.now(), log)));
+      if (problems.length === 0) problems.push(...(await review(brief, script, end - Date.now(), log, meter)));
       if (problems.length === 0) {
         const lesson = context.lessons.some((item) => item.id === made.lesson) ? made.lesson : null;
         return { script, theme: made.theme.trim().slice(0, 60), approach: made.approach, lesson, writtenBy: "ai" };
@@ -304,11 +308,11 @@ export async function writeMessage(context: WritingContext, variant: number, log
 }
 
 /** What is wrong with a message, read against what we know. If the check itself can't run, the message is let through. */
-async function review(brief: string, script: string, timeLeft: number, log: (note: string) => void): Promise<string[]> {
+async function review(brief: string, script: string, timeLeft: number, log: (note: string) => void, meter?: Meter): Promise<string[]> {
   if (timeLeft < shortestStep) return [];
   try {
     const result = await ask(reviewOutput, {
-      system: reviewRules, content: `What the app knows about the listener:\n${brief}\n\nThe message:\n${script}`, effort: "low", maxTokens: 6000, timeout: Math.min(timeLeft, 30_000),
+      system: reviewRules, content: `What the app knows about the listener:\n${brief}\n\nThe message:\n${script}`, effort: "low", maxTokens: 6000, timeout: Math.min(timeLeft, 30_000), step: "check", meter,
     });
     if (!result) log("check: no usable reply");
     return (result?.problems ?? []).map((problem) => problem.trim()).filter(Boolean).slice(0, 6);
@@ -330,7 +334,7 @@ export interface FollowUp {
   options: string[];
 }
 
-const followUpRules = `You help an app called Morrow me understand a new user before it writes motivational messages for them. They just answered one question in their own words. Decide whether one or two short questions back would show what is really going on underneath.
+export const followUpRules = `You help an app called Morrow me understand a new user before it writes motivational messages for them. They just answered one question in their own words. Decide whether one or two short questions back would show what is really going on underneath.
 
 - Ask only what would change how we motivate them. If their answer already makes it clear, return no questions. One good question is better than two.
 - Ask about what they said, the way a thoughtful friend would. Example: for "I'm tired of going to work every day", ask what makes it feel that way: the work itself, the pay, the hours, or the feeling of not moving forward.
@@ -343,12 +347,12 @@ const followUpRules = `You help an app called Morrow me understand a new user be
 const followUpOutput = z.object({ questions: z.array(z.object({ question: z.string(), options: z.array(z.string()) })) });
 
 /** Up to two questions back about something the person wrote. None without a key, or when none is needed. */
-export async function askBack(asked: string, answer: string, already: Record<string, string>, log: (note: string) => void = () => {}): Promise<FollowUp[]> {
+export async function askBack(asked: string, answer: string, already: Record<string, string>, log: (note: string) => void = () => {}, meter?: Meter): Promise<FollowUp[]> {
   if (!config.writer.enabled) return [];
   try {
     // Someone is waiting on this screen. Setup goes on without it when it takes too long.
     const reply = await ask(followUpOutput, {
-      system: followUpRules, content: JSON.stringify({ we_asked: asked, they_wrote: answer, already_answered: already }, null, 1), effort: "low", maxTokens: 6000, timeout: 20_000,
+      system: followUpRules, content: JSON.stringify({ we_asked: asked, they_wrote: answer, already_answered: already }, null, 1), effort: "low", maxTokens: 6000, timeout: 20_000, step: "follow-up", meter,
     });
     if (!reply) {
       log("follow-up: no usable reply");

@@ -70,6 +70,9 @@ final class MessagePlayer: NSObject, AVAudioPlayerDelegate {
         start(id: id, text: text, situation: situation, speaker: speaker, recording: recording)
     }
 
+    /// Nothing is playing now, and the last message was really spoken, not only read.
+    var playedWell: Bool { !isSpeaking && !isLoading && voiceNote == nil }
+
     /// The message couldn't be played and was read instead. It counts as heard.
     func markRead() {
         guard voiceNote != nil else { return }
@@ -87,6 +90,12 @@ final class MessagePlayer: NSObject, AVAudioPlayerDelegate {
         currentID = nil
         progress = 0
         smoothed = 0
+    }
+
+    /// How far into the message the voice is, from 0 to 1.
+    func position() -> Double {
+        guard let audio, audio.duration > 0 else { return progress }
+        return audio.currentTime / audio.duration
     }
 
     /// How loud the voice is right now, from 0 to 1, while audio plays.

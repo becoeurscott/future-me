@@ -251,6 +251,11 @@ struct AuraScreen: View {
         ZStack {
             Theme.bg.ignoresSafeArea()
 
+            if problem == nil {
+                SceneBackdrop(text: text, situation: situation, position: player.position, speaking: speaking)
+                    .ignoresSafeArea()
+            }
+
             Button {
                 player.toggle(id: id, text: text, situation: situation, recording: recording)
             } label: {

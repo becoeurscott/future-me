@@ -5,23 +5,30 @@ import { jwtVerify, SignJWT } from "jose";
 import { z } from "zod";
 import { appleRevocationConfigured } from "./apple.ts";
 import { config } from "./config.ts";
-import { addDays, localDay, streak, validTimeZone } from "./day.ts";
+import { approaches } from "./behaviour.ts";
+import { addDays, localDay, localMinutes, messageMinutes, streak, validTimeZone } from "./day.ts";
 import type { DB } from "./db.ts";
 import { allLessons } from "./lessons.ts";
-import { catalogue, findGoal } from "./questions.ts";
+import { appStatus, loadLock, lockSchema, saveLock, setupSteps } from "./lock.ts";
+import { answerLines, answerText, catalogue, findGoal } from "./questions.ts";
+import { profileSchema, situations } from "./types.ts";
 import { voiceConfigured } from "./voice.ts";
 import { currentVoiceId, readyVoices, standardVoiceId } from "./voices.ts";
+import { followUpRules, reviewRules, rules, situationNotes } from "./writer.ts";
 
 // The admin dashboard: the page at /admin and the routes under /admin/api that feed it.
 //
-// It shows numbers and settings, and a person's first name so they can be found when they write to
-// support. It never sends what people wrote or heard: no message text, no daily answers, no setup
-// answers, no voice transcript. Keep it that way when adding a route.
+// The lists and totals show numbers and settings, and a person's first name so they can be found.
+// What a person wrote and heard (setup answers, daily answers, message text, the recording's
+// transcript, what the AI writer is given) is sent by one route only, /admin/api/people/:id/private,
+// and every use of it is written to the server log. Keep private words out of every other route.
 
 export interface AdminDeps {
   db: DB;
   now: () => Date;
   deleteAccount: (userId: string) => Promise<"deleted" | "voice_removal_failed">;
+  /** What the AI writer would be given for this person's next message. Null before setup. */
+  briefFor: (userId: string) => Promise<{ situation: string; brief: unknown; noticed: string[] } | null>;
 }
 
 const cookieName = "mm_admin";
@@ -60,7 +67,7 @@ interface PlanRow {
 
 const feedbackKinds = ["helpful", "notForMe", "tooHarsh", "tooGeneric"] as const;
 
-export async function registerAdmin(app: FastifyInstance, { db, now, deleteAccount }: AdminDeps): Promise<void> {
+export async function registerAdmin(app: FastifyInstance, { db, now, deleteAccount, briefFor }: AdminDeps): Promise<void> {
   const password = config.adminPassword;
   if (!password) {
     if (config.adminPasswordTooShort) app.log.warn("ADMIN_PASSWORD is shorter than 12 characters, so the admin dashboard is off.");
@@ -292,13 +299,29 @@ export async function registerAdmin(app: FastifyInstance, { db, now, deleteAccou
 
     const personId = (request: FastifyRequest) => z.uuid().safeParse((request.params as { id?: string }).id);
 
+    /** When their messages arrive, in their own time zone, and when the next one is due. */
+    function scheduleOf(data: Record<string, unknown>, zone: string, at: Date) {
+      const whole = (value: unknown, fallback: number) => (typeof value === "number" ? value : fallback);
+      const times = messageMinutes(whole(data.messageHour, 6), whole(data.messageMinute, 30), whole(data.messagesPerDay, 1));
+      const minutes = localMinutes(at, zone);
+      const upcoming = times.find((time) => time > minutes);
+      const wait = upcoming !== undefined ? upcoming - minutes : 1440 - minutes + (times[0] ?? 390);
+      const clock = (time: number) => `${String(Math.floor(time / 60)).padStart(2, "0")}:${String(time % 60).padStart(2, "0")}`;
+      return {
+        times: times.map(clock),
+        next: new Date(Math.floor(at.getTime() / 60_000) * 60_000 + wait * 60_000),
+        theirTime: typeof data.activityHour === "number" ? clock(data.activityHour * 60 + whole(data.activityMinute, 0)) : null,
+        now: clock(minutes),
+      };
+    }
+
     api.get("/admin/api/people/:id", async (request, reply) => {
       const id = personId(request);
       if (!id.success) return fail(reply, 404, "not_found");
       const at = now();
-      const [user, profiles, plan, voice, totals, checkIns, restored, notes, devices, recent, feedback] = await Promise.all([
-        db.query<{ created_at: Date; test: boolean; restore_credits: number; restores_used: number }>(
-          "select created_at, (apple_sub like 'dev:%') as test, restore_credits, restores_used from users where id = $1", [id.data]),
+      const [user, profiles, plan, voice, totals, checkIns, restored, notes, devices, recent, feedback, spent, paid, steps] = await Promise.all([
+        db.query<{ created_at: Date; test: boolean; restore_credits: number; restores_used: number; app_build: string | null; seen_at: Date | null }>(
+          "select created_at, (apple_sub like 'dev:%') as test, restore_credits, restores_used, app_build, seen_at from users where id = $1", [id.data]),
         db.query<{ data: Record<string, unknown> }>("select data from profiles where user_id = $1", [id.data]),
         db.query<PlanRow & { updated_at: Date }>("select status, product, expires_at, updated_at from subscriptions where user_id = $1", [id.data]),
         db.query<{ copy: boolean; consented_at: Date | null; transcript: boolean }>(
@@ -314,8 +337,18 @@ export async function registerAdmin(app: FastifyInstance, { db, now, deleteAccou
         db.query<{ id: string; day: string; slot: number | null; situation: string; written_by: string; approach: string | null; heard_at: Date | null; favourite: boolean; feedback: string | null }>(
           "select id, day, slot, situation, written_by, approach, heard_at, favourite, feedback from messages where user_id = $1 order by created_at desc limit 12", [id.data]),
         feedbackCounts("and user_id = $1", [id.data]),
+        db.query<{ kind: string; calls: number; tokens: number; characters: number; recent_calls: number; recent_tokens: number; recent_characters: number }>(
+          `select kind, sum(calls)::int as calls, sum(tokens_in + tokens_out)::int as tokens, sum(characters)::int as characters,
+             coalesce(sum(calls) filter (where day >= $2), 0)::int as recent_calls, coalesce(sum(tokens_in + tokens_out) filter (where day >= $2), 0)::int as recent_tokens,
+             coalesce(sum(characters) filter (where day >= $2), 0)::int as recent_characters
+           from spend where user_id = $1 group by kind`, [id.data, addDays(utcDay(at), -29)]),
+        db.query<{ usd: number; payments: number; refunds: number; first_at: Date | null }>(
+          `select coalesce(sum(usd), 0)::float8 as usd, count(*) filter (where usd > 0)::int as payments, count(*) filter (where usd < 0)::int as refunds, min(at) as first_at
+           from payments where user_id = $1 and not sandbox`, [id.data]),
+        db.query<{ step: string; reached_at: Date }>("select step, reached_at from setup_steps where user_id = $1", [id.data]),
       ]);
       if (!user[0]) return fail(reply, 404, "not_found");
+      const furthest = setupSteps.map((step, index) => ({ ...step, index, reached: steps.find((row) => row.step === step.key)?.reached_at })).filter((step) => step.reached).at(-1);
 
       const data = profiles[0]?.data;
       const text = (value: unknown) => (typeof value === "string" ? value : "");
@@ -345,6 +378,12 @@ export async function registerAdmin(app: FastifyInstance, { db, now, deleteAccou
               adult: data.isAdult === true,
             }
           : null,
+        schedule: data ? scheduleOf(data, zone, at) : null,
+        seenAt: user[0].seen_at,
+        build: user[0].app_build,
+        setup: { finished: Boolean(data), reported: steps.length > 0, furthest: furthest ? { label: furthest.label, at: furthest.reached, step: furthest.index + 1, of: setupSteps.length } : null },
+        paid: { usd: paid[0]?.usd ?? 0, payments: paid[0]?.payments ?? 0, refunds: paid[0]?.refunds ?? 0, firstAt: paid[0]?.first_at ?? null },
+        usage: spent.map((row) => ({ kind: row.kind, calls: row.calls, tokens: row.tokens, characters: row.characters, recent: { calls: row.recent_calls, tokens: row.recent_tokens, characters: row.recent_characters } })),
         plan: { state: planOf(plan[0], at), product: plan[0]?.product ?? null, expiresAt: plan[0]?.expires_at ?? null, updatedAt: plan[0]?.updated_at ?? null },
         voice: { copy: voice[0]?.copy ?? false, consentedAt: voice[0]?.consented_at ?? null, transcript: voice[0]?.transcript ?? false },
         numbers: {
@@ -543,6 +582,230 @@ export async function registerAdmin(app: FastifyInstance, { db, now, deleteAccou
         ],
       };
     });
+
+    // What one person wrote and heard, and what the AI writer is given about them. The only route that
+    // sends private words. Each use is written to the log.
+    api.get("/admin/api/people/:id/private", async (request, reply) => {
+      const id = personId(request);
+      if (!id.success) return fail(reply, 404, "not_found");
+      const [profiles, notes, checkIns, messages, voice] = await Promise.all([
+        db.query<{ data: unknown }>("select data from profiles where user_id = $1", [id.data]),
+        db.query<{ id: string; day: string; mood: string | null; text: string }>("select id, day, mood, text from notes where user_id = $1 order by created_at desc limit 60", [id.data]),
+        db.query<{ day: string; trained: boolean; feeling: string | null; obstacle: string | null }>("select day, trained, feeling, obstacle from checkins where user_id = $1 order by day desc limit 60", [id.data]),
+        db.query<{ id: string; day: string; slot: number | null; situation: string; script: string; theme: string; written_by: string; approach: string | null; lesson: string | null; heard_at: Date | null; favourite: boolean; feedback: string | null }>(
+          "select id, day, slot, situation, script, theme, written_by, approach, lesson, heard_at, favourite, feedback from messages where user_id = $1 order by created_at desc limit 40", [id.data]),
+        db.query<{ about_me: string }>("select about_me from voices where user_id = $1", [id.data]),
+      ]);
+      const known = await db.query("select 1 from users where id = $1", [id.data]);
+      if (known.length === 0) return fail(reply, 404, "not_found");
+      app.log.info(`admin: opened the private answers of ${id.data}`);
+
+      const parsed = profiles[0] ? profileSchema.safeParse(profiles[0].data) : null;
+      const profile = parsed?.success ? parsed.data : null;
+      const brief = profile ? await briefFor(id.data).catch(() => null) : null;
+      const someone = profile?.speaker.kind === "someone";
+      return {
+        answers: profile
+          ? catalogue.questions.flatMap((question) => {
+              const answer = profile.answers[question.id];
+              return answer ? [{ id: question.id, question: question.title || question.label, answer: answerText(question, answer) }] : [];
+            })
+          : [],
+        ownWords: profile
+          ? {
+              goal: profile.goal === "custom" ? profile.goalText : "",
+              reasons: answerLines(profile.why),
+              stoppedBefore: profile.stoppedBefore,
+              askedBack: profile.followUps,
+            }
+          : null,
+        speaker: profile && someone
+          ? { name: profile.speaker.name, relation: profile.speaker.relation, callsThem: profile.speaker.callsYou, howTheyTalk: profile.speaker.personality, sayings: profile.speaker.sayings, moment: profile.speaker.memory }
+          : null,
+        notes,
+        checkIns: checkIns.map((row) => ({ day: row.day, didIt: row.trained, feeling: row.feeling, obstacle: row.obstacle })),
+        messages: messages.map((row) => ({
+          id: row.id, day: row.day, extra: row.slot === null, slot: row.slot, situation: row.situation, script: row.script, theme: row.theme, writtenBy: row.written_by,
+          approach: row.approach, lesson: row.lesson, heard: row.heard_at !== null, heardAt: row.heard_at, favourite: row.favourite, feedback: row.feedback,
+        })),
+        recording: voice[0]?.about_me ?? "",
+        noticed: brief?.noticed ?? [],
+        writer: brief ? { situation: brief.situation, brief: brief.brief } : null,
+      };
+    });
+
+    // Where people stop: from account to subscription, and screen by screen through setup.
+
+    api.get("/admin/api/journey", async (request, reply) => {
+      const query = z.object({ days: z.enum(["7", "30", "90", "all"]).default("30") }).safeParse(request.query);
+      if (!query.success) return fail(reply, 400, "invalid_request");
+      const at = now();
+      const since = query.data.days === "all" ? "1970-01-01T00:00:00Z" : iso(new Date(at.getTime() - Number(query.data.days) * 86_400_000));
+      const [stages, reached, stopped] = await Promise.all([
+        db.query<{ accounts: number; set_up: number; written: number; heard: number; returned: number; subscribed: number; paying: number }>(
+          `select count(*)::int as accounts, count(p.user_id)::int as set_up,
+             count(*) filter (where m.written > 0)::int as written, count(*) filter (where m.heard > 0)::int as heard,
+             count(*) filter (where m.days_heard > 1)::int as returned, count(s.user_id)::int as subscribed,
+             count(*) filter (where ${liveSql.replace("$1", "$2")})::int as paying
+           from users u
+           left join profiles p on p.user_id = u.id
+           left join subscriptions s on s.user_id = u.id
+           left join (select user_id, count(*) as written, count(heard_at) as heard, count(distinct heard_day) as days_heard from messages group by user_id) m on m.user_id = u.id
+           where u.created_at >= $1::timestamptz`, [since, iso(at)]),
+        db.query<{ step: string; n: number }>(
+          "select t.step, count(*)::int as n from setup_steps t join users u on u.id = t.user_id where u.created_at >= $1::timestamptz group by t.step", [since]),
+        // People who reported steps and have no profile: the last screen each one saw.
+        db.query<{ user_id: string; step: string }>(
+          `select t.user_id, t.step from setup_steps t join users u on u.id = t.user_id left join profiles p on p.user_id = u.id
+           where u.created_at >= $1::timestamptz and p.user_id is null`, [since]),
+      ]);
+      const order = new Map(setupSteps.map((step, index) => [step.key, index]));
+      const last = new Map<string, number>();
+      for (const row of stopped) {
+        const index = order.get(row.step);
+        if (index !== undefined && index > (last.get(row.user_id) ?? -1)) last.set(row.user_id, index);
+      }
+      const stoppedAt = new Map<number, number>();
+      for (const index of last.values()) stoppedAt.set(index, (stoppedAt.get(index) ?? 0) + 1);
+      const row = stages[0];
+      const reporting = new Set(stopped.map((item) => item.user_id)).size;
+      return {
+        days: query.data.days,
+        stages: [
+          { name: "Made an account", count: row?.accounts ?? 0 },
+          { name: "Finished setup", count: row?.set_up ?? 0 },
+          { name: "Got a first message", count: row?.written ?? 0 },
+          { name: "Heard a message", count: row?.heard ?? 0 },
+          { name: "Came back another day", count: row?.returned ?? 0 },
+          { name: "Subscribed at some point", count: row?.subscribed ?? 0 },
+          { name: "Subscribed now", count: row?.paying ?? 0 },
+        ],
+        steps: setupSteps.map((step, index) => ({ ...step, reached: reached.find((item) => item.step === step.key)?.n ?? 0, stopped: stoppedAt.get(index) ?? 0 })),
+        reporting: Math.max(0, ...reached.map((item) => item.n)),
+        unfinished: reporting,
+      };
+    });
+
+    // Revenue, from what RevenueCat reports. US dollars, before the store's cut.
+
+    api.get("/admin/api/revenue", async () => {
+      const at = now();
+      const today = utcDay(at);
+      const since = `${addDays(today, -29)}T00:00:00Z`;
+      const before = `${addDays(today, -59)}T00:00:00Z`;
+      const [totals, days, products, latest, payers, sandbox] = await Promise.all([
+        db.query<{ recent: number; previous: number; all_time: number; refunds: number; payments: number; first_at: Date | null }>(
+          `select coalesce(sum(usd) filter (where at >= $1::timestamptz), 0)::float8 as recent,
+             coalesce(sum(usd) filter (where at >= $2::timestamptz and at < $1::timestamptz), 0)::float8 as previous,
+             coalesce(sum(usd), 0)::float8 as all_time,
+             coalesce(sum(usd) filter (where usd < 0 and at >= $1::timestamptz), 0)::float8 as refunds,
+             count(*) filter (where usd > 0 and at >= $1::timestamptz)::int as payments, min(at) as first_at
+           from payments where not sandbox`, [since, before]),
+        db.query<{ day: string; usd: number }>(
+          "select to_char(at at time zone 'UTC', 'YYYY-MM-DD') as day, sum(usd)::float8 as usd from payments where not sandbox and at >= $1::timestamptz group by 1", [since]),
+        db.query<{ product: string | null; usd: number; payments: number }>(
+          "select product, sum(usd)::float8 as usd, count(*) filter (where usd > 0)::int as payments from payments where not sandbox and at >= $1::timestamptz group by product order by 2 desc", [since]),
+        db.query<{ user_id: string | null; first_name: string | null; kind: string; product: string | null; usd: number; currency: string | null; period: string | null; at: Date }>(
+          `select y.user_id, p.data->>'firstName' as first_name, y.kind, y.product, y.usd, y.currency, y.period, y.at
+           from payments y left join profiles p on p.user_id = y.user_id where not y.sandbox order by y.at desc limit 25`),
+        db.query<{ user_id: string; first_name: string | null; usd: number; payments: number }>(
+          `select y.user_id, p.data->>'firstName' as first_name, sum(y.usd)::float8 as usd, count(*) filter (where y.usd > 0)::int as payments
+           from payments y left join profiles p on p.user_id = y.user_id where not y.sandbox and y.user_id is not null group by y.user_id, p.data->>'firstName' order by 3 desc limit 8`),
+        count("select count(*)::int as n from payments where sandbox"),
+      ]);
+      return {
+        connected: Boolean(config.revenueCatSecret),
+        since: totals[0]?.first_at ?? null,
+        recent: totals[0]?.recent ?? 0,
+        previous: totals[0]?.previous ?? 0,
+        allTime: totals[0]?.all_time ?? 0,
+        refunds: totals[0]?.refunds ?? 0,
+        payments: totals[0]?.payments ?? 0,
+        days: lastDays(today, 30).map((day) => ({ day, usd: days.find((row) => row.day === day)?.usd ?? 0 })),
+        products: products.map((row) => ({ product: row.product, usd: row.usd, payments: row.payments })),
+        latest: latest.map((row) => ({ person: row.user_id ? { id: row.user_id, firstName: row.first_name ?? "" } : null, kind: row.kind, product: row.product, usd: row.usd, currency: row.currency, period: row.period, at: row.at })),
+        payers: payers.map((row) => ({ person: { id: row.user_id, firstName: row.first_name ?? "" }, usd: row.usd, payments: row.payments })),
+        sandbox,
+      };
+    });
+
+    // Usage: how much the app is used, and how much of the AI writer and the voice that takes.
+
+    api.get("/admin/api/usage", async () => {
+      const at = now();
+      const today = utcDay(at);
+      const since = addDays(today, -29);
+      const [byDay, byKind, people, active, seen, builds, perPerson] = await Promise.all([
+        db.query<{ day: string; tokens: number; characters: number; calls: number }>(
+          "select day, sum(tokens_in + tokens_out)::int as tokens, sum(characters)::int as characters, sum(calls)::int as calls from spend where day >= $1 group by day", [since]),
+        db.query<{ kind: string; calls: number; tokens_in: number; tokens_out: number; characters: number }>(
+          "select kind, sum(calls)::int as calls, sum(tokens_in)::int as tokens_in, sum(tokens_out)::int as tokens_out, sum(characters)::int as characters from spend where day >= $1 group by kind order by kind", [since]),
+        db.query<{ user_id: string; first_name: string | null; tokens: number; characters: number; calls: number; messages: number }>(
+          `select d.user_id, p.data->>'firstName' as first_name, sum(d.tokens_in + d.tokens_out)::int as tokens, sum(d.characters)::int as characters, sum(d.calls)::int as calls,
+             (select count(*) from messages m where m.user_id = d.user_id and m.day >= $1)::int as messages
+           from spend d left join profiles p on p.user_id = d.user_id where d.day >= $1 group by d.user_id, p.data->>'firstName' order by 3 desc, 4 desc limit 12`, [since]),
+        db.query<{ day: string; listeners: number; heard: number; extra: number }>(
+          `select day, count(distinct user_id) filter (where heard_at is not null)::int as listeners, count(heard_at)::int as heard, count(*) filter (where slot is null)::int as extra
+           from messages where day >= $1 group by day`, [since]),
+        db.query<{ day: number; week: number; month: number; ever: number }>(
+          `select count(*) filter (where seen_at > $1::timestamptz)::int as day, count(*) filter (where seen_at > $2::timestamptz)::int as week,
+             count(*) filter (where seen_at > $3::timestamptz)::int as month, count(seen_at)::int as ever from users`,
+          [iso(new Date(at.getTime() - 86_400_000)), iso(new Date(at.getTime() - 7 * 86_400_000)), iso(new Date(at.getTime() - 30 * 86_400_000))]),
+        db.query<{ build: string | null; n: number }>("select app_build as build, count(*)::int as n from users group by app_build order by 2 desc"),
+        db.query<{ people: number; notes: number; check_ins: number }>(
+          `select (select count(distinct user_id) from messages where day >= $1 and heard_at is not null)::int as people,
+             (select count(*) from notes where day >= $1)::int as notes, (select count(*) from checkins where day >= $1)::int as check_ins`, [since]),
+      ]);
+      const heard = active.reduce((sum, row) => sum + row.heard, 0);
+      return {
+        days: lastDays(today, 30).map((day) => {
+          const cost = byDay.find((row) => row.day === day);
+          const use = active.find((row) => row.day === day);
+          return { day, tokens: cost?.tokens ?? 0, characters: cost?.characters ?? 0, calls: cost?.calls ?? 0, listeners: use?.listeners ?? 0, heard: use?.heard ?? 0, extra: use?.extra ?? 0 };
+        }),
+        kinds: byKind.map((row) => ({ kind: row.kind, calls: row.calls, tokensIn: row.tokens_in, tokensOut: row.tokens_out, characters: row.characters })),
+        people: people.map((row) => ({ person: { id: row.user_id, firstName: row.first_name ?? "" }, tokens: row.tokens, characters: row.characters, calls: row.calls, messages: row.messages })),
+        opened: { day: seen[0]?.day ?? 0, week: seen[0]?.week ?? 0, month: seen[0]?.month ?? 0, ever: seen[0]?.ever ?? 0 },
+        listeners: perPerson[0]?.people ?? 0,
+        heard,
+        notes: perPerson[0]?.notes ?? 0,
+        checkIns: perPerson[0]?.check_ins ?? 0,
+        builds: builds.map((row) => ({ build: row.build, count: row.n })),
+        models: { writer: config.writer.enabled ? config.writer.model : null, voice: voiceConfigured() ? config.voice.model : null },
+      };
+    });
+
+    // The app lock: pause the app for everyone, or ask builds older than a number to update.
+
+    const buildsInUse = () => db.query<{ build: string | null; n: number }>("select app_build as build, count(*)::int as n from users group by app_build order by 2 desc");
+
+    api.get("/admin/api/lock", async () => {
+      const [lock, builds] = await Promise.all([loadLock(db), buildsInUse()]);
+      return { lock, builds: builds.map((row) => ({ build: row.build, count: row.n, locked: row.build !== null && appStatus({ ...lock, paused: false }, Number(row.build)).locked })) };
+    });
+
+    api.put("/admin/api/lock", async (request, reply) => {
+      const body = lockSchema.safeParse(request.body);
+      if (!body.success) return fail(reply, 422, "invalid_lock");
+      // Asking people to update with nowhere to send them leaves them stuck on that screen.
+      if (body.data.minimumBuild > 0 && !body.data.updateUrl) return fail(reply, 422, "update_link_needed");
+      await saveLock(db, body.data);
+      app.log.info(`admin: app lock set to paused=${body.data.paused}, minimum build ${body.data.minimumBuild}`);
+      return { lock: body.data };
+    });
+
+    // What the AI writer works from: its rules, the kinds of day, the approaches and the lessons from reels.
+
+    api.get("/admin/api/writer", async () => ({
+      enabled: config.writer.enabled,
+      model: config.writer.model,
+      rules,
+      checkRules: reviewRules,
+      askBackRules: followUpRules,
+      situations: situations.map((situation) => ({ id: situation, note: situationNotes[situation] })),
+      approaches,
+      lessons: allLessons,
+    }));
 
     // System
 

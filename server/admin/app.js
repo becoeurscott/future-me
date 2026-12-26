@@ -53,6 +53,11 @@ const paths = {
   sun: "M12 17a5 5 0 1 0 0-10 5 5 0 0 0 0 10zM12 1v2M12 21v2M4.2 4.2l1.4 1.4M18.4 18.4l1.4 1.4M1 12h2M21 12h2M4.2 19.8l1.4-1.4M18.4 5.6l1.4-1.4",
   moon: "M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z",
   pen: "M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z",
+  funnel: "M3 4h18l-7 8.5V19l-4 2v-8.5z",
+  coin: "M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20zM15 9.2c-.6-.9-1.7-1.4-3-1.4-1.8 0-3 .9-3 2.2 0 3 6 1.4 6 4.2 0 1.300-1.3 2.200-3 2.200-1.400 0-2.600-.600-3.200-1.600M12 6v1.800M12 16.400V18",
+  gauge: "M12 14l4-4M5.6 18.400a9 9 0 1 1 12.800 0",
+  brain: "M12 3l1.900 5.600 5.600 1.900-5.600 1.900L12 18l-1.900-5.600-5.600-1.900 5.600-1.900zM19 15l.700 2.300L22 18l-2.300.700L19 21l-.700-2.300L16 18l2.300-.700z",
+  lock: "M6 11h12a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-6a2 2 0 0 1 2-2zM8 11V7a4 4 0 0 1 8 0v4",
   ear: "M6 8.5a6.5 6.5 0 1 1 13 0c0 6-6 6-6 10a3.5 3.5 0 0 1-7 0M15 8.5a2.5 2.5 0 0 0-5 0v1a2 2 0 1 1 0 4",
 };
 
@@ -62,6 +67,10 @@ function icon(name, size = 20) {
 
 const number = new Intl.NumberFormat("en");
 const n = (value) => number.format(value ?? 0);
+const dollars = new Intl.NumberFormat("en", { style: "currency", currency: "USD" });
+const usd = (value) => dollars.format(value ?? 0).replace("-", "−");
+/** 1,284 stays as it is; 12,900 becomes 12.9K. */
+const compact = (value) => ((value ?? 0) < 10_000 ? n(value) : new Intl.NumberFormat("en", { notation: "compact", maximumFractionDigits: 1 }).format(value));
 const share = (part, whole) => (whole > 0 ? Math.round((part / whole) * 100) : 0);
 const plural = (count, one, many = `${one}s`) => `${n(count)} ${count === 1 ? one : many}`;
 const dayText = (day, options = { month: "short", day: "numeric" }) => new Intl.DateTimeFormat("en", { ...options, timeZone: "UTC" }).format(new Date(`${day}T00:00:00Z`));
@@ -176,18 +185,21 @@ function bars(days, { whole, part, wholeName, partName, height = 150, mark }) {
 }
 
 /** Columns for one count a day, with a light scale behind them. */
-function columns(days, value, name, { height = 190, width = 720, colour = "var(--ink)" } = {}) {
-  const left = 26;
+function columns(days, value, name, { height = 190, width = 720, colour = "var(--ink)", format } = {}) {
+  const left = 34;
   const floor = height - 22;
   const slot = (width - left) / days.length;
   const thick = Math.min(12, slot * 0.5);
   const peak = Math.max(1, ...days.map(value));
-  const step = Math.max(1, Math.ceil(peak / 3));
+  // Steps of 1, 2 or 5 times a power of ten, so the scale reads cleanly whatever the size.
+  const rough = peak / 3;
+  const power = 10 ** Math.floor(Math.log10(Math.max(1, rough)));
+  const step = Math.max(1, [1, 2, 5, 10].map((size) => size * power).find((size) => size >= rough));
   const top = step * 3;
   const y = (amount) => floor - (amount / top) * (floor - 10);
   const svg = s("svg", { viewBox: `0 0 ${width} ${height}`, role: "img", "aria-label": `${name} for each of the last ${days.length} days` });
   for (let tick = 0; tick <= 3; tick++) {
-    svg.append(s("line", { class: "grid-line", x1: left, x2: width, y1: y(tick * step), y2: y(tick * step) }), s("text", { x: left - 8, y: y(tick * step) + 4, "text-anchor": "end" }, tick * step));
+    svg.append(s("line", { class: "grid-line", x1: left, x2: width, y1: y(tick * step), y2: y(tick * step) }), s("text", { x: left - 8, y: y(tick * step) + 4, "text-anchor": "end" }, compact(tick * step)));
   }
   days.forEach((day, index) => {
     const x = left + index * slot + slot / 2;
@@ -197,7 +209,7 @@ function columns(days, value, name, { height = 190, width = 720, colour = "var(-
       tall > 0 && s("path", { d: `M${x - thick / 2} ${floor}v${-(tall - 4)}a4 4 0 0 1 4-4h${thick - 8}a4 4 0 0 1 4 4v${tall - 4}z`, fill: colour }),
       s("rect", { class: "hit", x: left + index * slot, y: 0, width: slot, height }),
     );
-    tip(group, dayText(day.day, { weekday: "short", month: "short", day: "numeric" }), [`${n(amount)} ${name}`]);
+    tip(group, dayText(day.day, { weekday: "short", month: "short", day: "numeric" }), [format ? format(amount) : `${n(amount)} ${name}`]);
     svg.append(group);
     if (index % 7 === days.length % 7 - 1 || (days.length % 7 === 0 && index % 7 === 6)) svg.append(s("text", { x, y: height - 1, "text-anchor": "middle" }, dayText(day.day)));
   });
@@ -323,10 +335,14 @@ function door() {
 const screens = [
   { path: "", name: "Overview", icon: "home", title: "Morrow me", note: "How the app is doing today" },
   { path: "people", name: "People", icon: "people", title: "People", note: "Everyone with an account" },
+  { path: "journey", name: "Where people stop", icon: "funnel", title: "Where people stop", note: "From a new account to a subscription, screen by screen" },
   { path: "messages", name: "Messages", icon: "message", title: "Messages", note: "How they are made and how they land" },
-  { path: "plans", name: "Subscriptions", icon: "card", title: "Subscriptions", note: "Who pays, and streak restores" },
+  { path: "plans", name: "Revenue", icon: "coin", title: "Revenue", note: "Money in, who pays, and streak restores" },
+  { path: "usage", name: "Usage", icon: "gauge", title: "Usage", note: "How much the app is used, and what that takes" },
   { path: "voices", name: "Voices", icon: "voice", title: "Voices", note: "Who speaks, and voice copies" },
   { path: "setup", name: "Setup questions", icon: "list", title: "Setup questions", note: "What the app asks, and what gets answered" },
+  { path: "writer", name: "AI writer", icon: "brain", title: "AI writer", note: "The rules, lessons and data every message is written from" },
+  { path: "lock", name: "App lock", icon: "lock", title: "App lock", note: "Pause the app, or ask old versions to update" },
   { path: "system", name: "System", icon: "pulse", title: "System", note: "Keys, switches and what is stored" },
 ];
 const draw = {};
@@ -507,6 +523,18 @@ draw["people/one"] = async (show, here) => {
   const weekdays = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
   const credits = h("div", { class: "value" }, n(person.restoreCredits));
   const rated = Object.values(person.feedback).reduce((sum, value) => sum + value, 0);
+  const tab = here.query.get("tab") ?? "summary";
+  const tabBar = h("div", { class: "toolbar" },
+    tabs({ summary: "Summary", answers: "Setup answers", daily: "Daily feedback", messages: "Messages", writer: "AI source data" }, tab, (key) => go(`people/${person.id}`, { tab: key === "summary" ? "" : key })),
+    tab !== "summary" && h("span", { class: "end" }, "Private. Opening this is noted in the server log."));
+  const head = h("section", { class: "card who" },
+    h("div", { class: "face" }, (profile?.firstName || "?").slice(0, 1).toUpperCase()),
+    h("div", {}, h("h2", {}, name), h("p", {}, [profile?.goal ?? "Has not finished setup", profile?.timeZone].filter(Boolean).join(" · "))),
+    h("div", { class: "end" }, person.test && h("span", { class: "tag" }, "Test account"), h("span", { class: "tag" }, plans[person.plan.state].say), planChip(person.plan.state)));
+  if (tab !== "summary") return show(head, tabBar, ...privateTab(tab, await api(`people/${person.id}/private`), person));
+
+  const inTheirZone = (value) => new Intl.DateTimeFormat("en", { timeZone: profile?.timeZone ?? "UTC", weekday: "short", hour: "2-digit", minute: "2-digit" }).format(new Date(value));
+  const spent = (kind, field) => person.usage.filter((row) => kind.includes(row.kind)).reduce((sum, row) => sum + row[field], 0);
 
   const give = h("button", { class: "pill quiet small", onclick: async () => {
     give.disabled = true;
@@ -523,10 +551,8 @@ draw["people/one"] = async (show, here) => {
   const remove = h("button", { class: "pill danger small", onclick: () => confirmDelete(person.id, name) }, icon("trash", 17), "Delete account");
 
   show(
-    h("section", { class: "card who" },
-      h("div", { class: "face" }, (profile?.firstName || "?").slice(0, 1).toUpperCase()),
-      h("div", {}, h("h2", {}, name), h("p", {}, [profile?.goal ?? "Has not finished setup", profile?.timeZone].filter(Boolean).join(" · "))),
-      h("div", { class: "end" }, person.test && h("span", { class: "tag" }, "Test account"), h("span", { class: "tag" }, plans[person.plan.state].say), planChip(person.plan.state))),
+    head,
+    tabBar,
     h("div", { class: "grid four" },
       tile({ label: "Streak", glyph: "bolt", value: n(person.numbers.streak), small: person.numbers.streak === 1 ? "day" : "days", note: "Days in a row with a message heard" }),
       tile({ label: "Messages heard", glyph: "ear", value: n(person.numbers.heard), small: `of ${n(person.numbers.messages)}`, part: person.numbers.heard, whole: person.numbers.messages }),
@@ -542,24 +568,36 @@ draw["people/one"] = async (show, here) => {
             h("span", {}, h("i", { class: "line", style: { "--c": "var(--accent)" } }), "Heard"), h("span", {}, h("i", { class: "line", style: { "--c": "var(--track)" } }), "Written"),
             h("span", {}, h("i", {}), "Said they did it"), h("span", {}, h("i", { class: "hollow" }), "Said they did not"))),
         h("section", { class: "plain" },
-          h("header", {}, h("h2", {}, "Latest messages"), h("span", { class: "end" }, "The words stay private")),
+          h("header", {}, h("h2", {}, "Latest messages"), h("a", { class: "end", href: `#/people/${person.id}?tab=messages` }, "Read them")),
           person.recent.length ? h("div", { class: "rows" }, person.recent.map((message) => messageRow(message, false))) : empty("No messages yet", "The first one is written at the end of setup."))),
       h("div", { class: "stack" },
         card("Their setup", null, profile
           ? h("dl", { class: "facts" },
-              h("dt", {}, "First message"), h("dd", {}, profile.messageTime),
-              h("dt", {}, "Messages a day"), h("dd", {}, n(profile.messagesPerDay)),
+              h("dt", {}, "Messages arrive at"), h("dd", {}, person.schedule.times.join(", ")),
+              h("dt", {}, "Next message"), h("dd", {}, `${inTheirZone(person.schedule.next)}, their time`),
+              h("dt", {}, "Their time now"), h("dd", {}, person.schedule.now),
+              h("dt", {}, "Time they set aside"), h("dd", {}, person.schedule.theirTime ?? "Not given"),
               h("dt", {}, "Their days"), h("dd", {}, profile.days.length ? profile.days.map((day) => weekdays[day - 1]).join(", ") : "None"),
               h("dt", {}, "Who speaks"), h("dd", {}, profile.speaker),
               h("dt", {}, "Voice"), h("dd", {}, profile.voice),
               h("dt", {}, "Joined"), h("dd", {}, dateText(person.joined)),
               h("dt", {}, "Devices for alerts"), h("dd", {}, n(person.numbers.devices)))
           : h("p", { class: "hint" }, `Joined ${dateText(person.joined)} and has not finished setup.`)),
+        card("Use of the app", null, h("dl", { class: "facts" },
+          h("dt", {}, "Last opened"), h("dd", {}, person.seenAt ? ago(person.seenAt) : "Not known yet"),
+          h("dt", {}, "App build"), h("dd", {}, person.build ?? "Not known yet"),
+          h("dt", {}, "Setup"), h("dd", {}, person.setup.finished ? "Finished" : person.setup.furthest ? `Stopped at “${person.setup.furthest.label}”` : "Not finished"),
+          !person.setup.finished && person.setup.furthest && [h("dt", {}, "Screen reached"), h("dd", {}, `${person.setup.furthest.step} of ${person.setup.furthest.of}, ${ago(person.setup.furthest.at).toLowerCase()}`)],
+          h("dt", {}, "AI writer calls"), h("dd", {}, n(spent(["write", "check", "follow-up"], "calls"))),
+          h("dt", {}, "AI writer tokens"), h("dd", {}, n(spent(["write", "check", "follow-up"], "tokens"))),
+          h("dt", {}, "Characters spoken"), h("dd", {}, n(spent(["voice"], "characters"))))),
         card("Subscription", null, h("dl", { class: "facts" },
           h("dt", {}, "Status"), h("dd", {}, plans[person.plan.state].say),
           h("dt", {}, "Product"), h("dd", {}, person.plan.product ? productName(person.plan.product) : "None"),
           h("dt", {}, person.plan.state === "active" ? "Renews" : "Access until"), h("dd", {}, person.plan.expiresAt ? dateText(person.plan.expiresAt) : "No date"),
-          h("dt", {}, "Last change"), h("dd", {}, person.plan.updatedAt ? ago(person.plan.updatedAt) : "Never"))),
+          h("dt", {}, "Last change"), h("dd", {}, person.plan.updatedAt ? ago(person.plan.updatedAt) : "Never"),
+          h("dt", {}, "Paid so far"), h("dd", {}, person.paid.payments || person.paid.refunds ? `${usd(person.paid.usd)} in ${plural(person.paid.payments, "payment")}` : "Nothing recorded"),
+          person.paid.refunds > 0 && [h("dt", {}, "Refunds"), h("dd", {}, n(person.paid.refunds))])),
         card("What is stored", null, h("dl", { class: "facts" },
           h("dt", {}, "Voice copy"), h("dd", {}, person.voice.copy ? "Yes" : "No"),
           h("dt", {}, "Agreed to a voice copy"), h("dd", {}, person.voice.consentedAt ? dateText(person.voice.consentedAt) : "No"),
@@ -567,10 +605,92 @@ draw["people/one"] = async (show, here) => {
           h("dt", {}, "Daily answers"), h("dd", {}, n(person.numbers.notes)),
           h("dt", {}, "Favourites"), h("dd", {}, n(person.numbers.favourites)),
           h("dt", {}, "Ratings"), h("dd", {}, rated ? `${n(person.feedback.helpful)} of ${n(rated)} helped` : "None")),
-          h("p", { class: "hint", style: { marginTop: "14px" } }, "What they wrote and what their messages say is never shown here.")),
+          h("p", { class: "hint", style: { marginTop: "14px" } }, "Their answers, daily feedback, message text and what the AI is given are in the tabs above.")),
         card("Actions", null, h("div", { class: "actions" }, give, remove),
           h("p", { class: "hint", style: { marginTop: "14px" } }, "Deleting removes their voice copy, messages, answers and profile for good, as Delete account does in the app.")))));
 };
+
+const moods = { good: "Good", steady: "Steady", tired: "Tired", low: "Low", overwhelmed: "Overwhelmed" };
+const feelings = { strong: "Strong", good: "Good", okay: "Okay", tired: "Tired", rough: "Rough" };
+const obstacles = { nothing: "Nothing in the way", time: "Time", energy: "Energy", motivation: "Motivation", soreness: "Soreness", life: "Life" };
+const longDay = (day) => dayText(day, { weekday: "short", month: "short", day: "numeric" });
+const said2 = (title, text) => h("div", { class: "said" }, h("small", {}, title), h("p", {}, text));
+
+/** The tabs of a person's page that show their own words. */
+function privateTab(tab, data, person) {
+  if (tab === "answers") {
+    const own = data.ownWords;
+    return [h("div", { class: "grid cols" },
+      h("section", { class: "plain" },
+        h("header", {}, h("h2", {}, "What they answered in setup"), h("span", { class: "end" }, plural(data.answers.length, "answer"))),
+        data.answers.length
+          ? h("div", { class: "notes" }, data.answers.map((item) => said2(item.question, item.answer)))
+          : empty("No answers yet", person.setup.finished ? "They skipped every question." : "Answers arrive when setup is finished. Until then they stay on the phone.")),
+      h("div", { class: "stack" },
+        card("In their own words", null, own && (own.goal || own.reasons.length || own.stoppedBefore || own.askedBack.length)
+          ? h("div", { class: "notes inside" },
+              own.goal && said2("Their goal", own.goal),
+              own.reasons.length > 0 && h("div", { class: "said" }, h("small", {}, "Why it matters, most important first"), h("ol", {}, own.reasons.map((reason) => h("li", {}, reason)))),
+              own.stoppedBefore && said2("What stopped them before", own.stoppedBefore),
+              own.askedBack.map((item) => said2(`The AI asked: ${item.question}`, item.answer)))
+          : h("p", { class: "hint" }, "Nothing typed.")),
+        data.speaker && card("Who speaks to them", null, h("dl", { class: "facts wrap" },
+          h("dt", {}, "Name"), h("dd", {}, data.speaker.name || "Not given"),
+          h("dt", {}, "Who they are"), h("dd", {}, data.speaker.relation || "Not given"),
+          h("dt", {}, "Calls them"), h("dd", {}, data.speaker.callsThem || "Not given"),
+          h("dt", {}, "How they talk"), h("dd", {}, data.speaker.howTheyTalk || "Not given"),
+          h("dt", {}, "Things they say"), h("dd", {}, data.speaker.sayings || "Not given"),
+          h("dt", {}, "A shared moment"), h("dd", {}, data.speaker.moment || "Not given"))),
+        card("What they said in their recording", null, data.recording ? h("p", { class: "long" }, data.recording) : h("p", { class: "hint" }, "No transcript is kept."))))];
+  }
+  if (tab === "daily") {
+    return [h("div", { class: "grid cols" },
+      h("section", { class: "plain" },
+        h("header", {}, h("h2", {}, "How are you really doing?"), h("span", { class: "end" }, plural(data.notes.length, "answer"))),
+        data.notes.length
+          ? h("div", { class: "notes" }, data.notes.map((note) => h("div", { class: "said" },
+              h("small", {}, longDay(note.day), note.mood && h("span", { class: "tag hot" }, moods[note.mood] ?? note.mood)),
+              h("p", {}, note.text || "No words, only how they felt."))))
+          : empty("No daily answers yet", "They show up when the person answers the daily card.")),
+      h("div", { class: "stack" },
+        h("section", { class: "plain" },
+          h("header", {}, h("h2", {}, "Check-ins"), h("span", { class: "end" }, plural(data.checkIns.length, "day"))),
+          data.checkIns.length
+            ? h("div", { class: "rows" }, data.checkIns.map((row) => h("div", { class: "row" },
+                h("span", { class: "dot", style: { "--c": row.didIt ? "var(--green)" : "var(--ink-faint)" } }, icon(row.didIt ? "check" : "moon", 22)),
+                h("span", { class: "what" }, h("b", {}, longDay(row.day)), h("span", {}, [row.feeling && `Felt ${(feelings[row.feeling] ?? row.feeling).toLowerCase()}`, row.obstacle && `In the way: ${(obstacles[row.obstacle] ?? row.obstacle).toLowerCase()}`].filter(Boolean).join(" · ") || "Nothing more said")),
+                chip(row.didIt ? "Did it" : "Did not", row.didIt ? "var(--green)" : "var(--ink-faint)", row.didIt ? "#12714b" : "var(--ink-soft)"))))
+            : empty("No check-ins yet", "They show up when the person says whether they did it.")),
+        card("What their days have shown", "The app tells them this too", data.noticed.length
+          ? h("ul", { class: "long" }, data.noticed.map((line) => h("li", {}, line)))
+          : h("p", { class: "hint" }, "Not enough days yet."))))];
+  }
+  if (tab === "messages") {
+    return [h("section", { class: "plain" },
+      h("header", {}, h("h2", {}, "What they were sent"), h("span", { class: "end" }, data.messages.length >= 40 ? "Newest 40" : plural(data.messages.length, "message"))),
+      data.messages.length
+        ? h("div", { class: "notes" }, data.messages.map((message) => {
+            const kind = kinds[message.situation] ?? { label: message.situation };
+            const rating = message.feedback && said[message.feedback];
+            return h("div", { class: "said" },
+              h("small", {}, `${longDay(message.day)} · ${kind.label}`,
+                message.approach && h("span", { class: "tag" }, approachNames[message.approach] ?? message.approach),
+                message.writtenBy === "library" && h("span", { class: "tag hot" }, "Built-in script"),
+                h("span", { class: "tag" }, message.heard ? "Heard" : "Not heard"),
+                message.favourite && h("span", { class: "tag" }, "Favourite"),
+                rating && h("span", { class: "tag hot" }, `Rated: ${rating.label.toLowerCase()}`)),
+              h("p", {}, message.script),
+              message.theme && h("div", { class: "hint" }, `Main idea: ${message.theme}`));
+          }))
+        : empty("No messages yet", "The first one is written at the end of setup."))];
+  }
+  return [h("div", { class: "grid cols" },
+    card("What the AI writer is given for their next message", data.writer ? `Today counts as: ${(kinds[data.writer.situation]?.label ?? data.writer.situation).toLowerCase()}` : null,
+      data.writer ? h("pre", { class: "source" }, JSON.stringify(data.writer.brief, null, 2)) : h("p", { class: "hint" }, "Nothing until setup is finished.")),
+    h("div", { class: "stack" },
+      card("How to read this", null, h("p", { class: "hint" }, "This is the whole of what the writer knows about this person, built fresh before each message from their answers, daily feedback, check-ins and ratings. The rules it follows are on the AI writer screen.")),
+      card("What their days have shown", null, data.noticed.length ? h("ul", { class: "long" }, data.noticed.map((line) => h("li", {}, line))) : h("p", { class: "hint" }, "Not enough days yet."))))];
+}
 
 function confirmDelete(id, name) {
   const field = h("input", { placeholder: "Type DELETE", "aria-label": "Type DELETE to confirm", autocomplete: "off" });
@@ -656,11 +776,40 @@ draw.messages = async (show, here) => {
 // MARK: Subscriptions
 
 draw.plans = async (show) => {
-  const data = await api("plans");
+  const [data, money] = await Promise.all([api("plans"), api("revenue")]);
   const paying = data.counts.active + data.counts.ending;
   const events = data.events.reduce((sum, day) => sum + day.count, 0);
+  const change = money.recent - money.previous;
+  const paymentNames = { INITIAL_PURCHASE: "First payment", RENEWAL: "Renewal", NON_RENEWING_PURCHASE: "One-time purchase", REFUND: "Refund" };
   show(
     !data.connected && h("div", { class: "banner" }, icon("alert"), h("span", {}, "The server is not receiving subscription changes yet. Set ", h("code", {}, "REVENUECAT_WEBHOOK_SECRET"), " and point RevenueCat's webhook at ", h("code", {}, "/webhooks/subscription"), ".")),
+    h("div", { class: "grid four" },
+      tile({ label: "Revenue, last 30 days", glyph: "coin", value: usd(money.recent), note: "Before the store's cut", end: `${change >= 0 ? "+" : "−"}${usd(Math.abs(change))} vs before` }),
+      tile({ label: "Payments, last 30 days", glyph: "card", value: n(money.payments), note: money.payments ? `${usd(money.recent / money.payments)} on average` : "None yet" }),
+      tile({ label: "Refunds, last 30 days", glyph: "refresh", value: usd(Math.abs(money.refunds)), note: "Already taken off the revenue" }),
+      tile({ label: "Revenue, all recorded", glyph: "spark", value: usd(money.allTime), note: money.since ? `Since ${dateText(money.since)}` : "Nothing recorded yet" })),
+    h("div", { class: "grid cols" },
+      h("div", { class: "stack" },
+        card("Revenue each day", "US dollars, last 30 days",
+          money.days.some((day) => day.usd !== 0)
+            ? columns(money.days, (day) => Math.max(0, day.usd), "dollars", { colour: "var(--accent)", format: usd })
+            : h("p", { class: "hint" }, "No payment has been recorded yet. Payments are counted from the moment RevenueCat's webhook reaches this server, so earlier ones are only in RevenueCat.")),
+        h("section", { class: "plain" },
+          h("header", {}, h("h2", {}, "Latest payments"), h("span", { class: "end" }, money.sandbox ? `${plural(money.sandbox, "test payment")} left out` : "Real payments only")),
+          money.latest.length
+            ? h("div", { class: "rows" }, money.latest.map((row) => h(row.person ? "a" : "div", { class: "row", href: row.person ? `#/people/${row.person.id}` : undefined },
+                h("span", { class: "dot soft", style: { "--c": row.usd < 0 ? "var(--rose)" : "var(--green)" } }, icon(row.usd < 0 ? "refresh" : "coin", 22)),
+                h("span", { class: "what" }, h("b", {}, row.person ? row.person.firstName || "No name yet" : "Account deleted"), h("span", {}, `${paymentNames[row.kind] ?? row.kind} · ${productName(row.product)}`)),
+                h("span", { class: "cell wide-only" }, h("b", {}, ago(row.at)), dateText(row.at)),
+                h("span", { class: "cell", style: { textAlign: "right" } }, h("b", {}, usd(row.usd)), row.currency && row.currency !== "USD" ? `paid in ${row.currency}` : "USD"))))
+            : empty("No payments yet", "They show up here when RevenueCat reports a purchase or a renewal."))),
+      h("div", { class: "stack" },
+        card("By product", "Last 30 days",
+          money.products.length ? h("div", { class: "lines" }, money.products.map((row) => line(`${productName(row.product)} · ${plural(row.payments, "payment")}`, Math.max(0, row.usd), Math.max(1, ...money.products.map((item) => item.usd)), usd(row.usd), ""))) : h("p", { class: "hint" }, "Nothing in the last 30 days.")),
+        card("Who has paid the most", "All recorded payments",
+          money.payers.length ? h("div", { class: "lines" }, money.payers.map((row) => h("a", { class: "line", href: `#/people/${row.person.id}` },
+            h("div", { class: "name" }, row.person.firstName || "No name yet", h("span", {}, plural(row.payments, "payment")), h("b", {}, usd(row.usd))), bar(row.usd, money.payers[0].usd)))) : h("p", { class: "hint" }, "Nobody yet.")))),
+    h("section", { class: "plain" }, h("header", {}, h("h2", {}, "Subscriptions"), h("span", { class: "end" }, "Where each one stands now"))),
     h("div", { class: "grid cols" },
       h("div", { class: "stack" },
         h("div", { class: "grid four" },
@@ -750,6 +899,182 @@ draw.setup = async (show) => {
           [...data.goals].sort((a, b) => b.count - a.count).map((goal) => line(goal.title, goal.count, topGoal, undefined, "")))),
         card("Changing the questions", null, h("p", { class: "hint" }, "Questions and goals live in server/src/onboarding.json. Change that file and deploy: the app picks up the new list with no app update. The answers people give are never shown here, only how many answered.")))));
 };
+
+// MARK: Where people stop
+
+draw.journey = async (show, here) => {
+  const range = here.query.get("days") ?? "30";
+  const data = await api(`journey?days=${range}`);
+  const first = data.stages[0].count;
+  const worst = [...data.steps].filter((step) => step.stopped > 0).sort((a, b) => b.stopped - a.stopped).slice(0, 5);
+  show(
+    h("div", { class: "toolbar" },
+      tabs({ 7: "Joined in the last 7 days", 30: "Last 30 days", 90: "Last 90 days", all: "Everyone" }, range, (key) => go("journey", { days: key })),
+      h("span", { class: "end" }, plural(first, "account"))),
+    h("div", { class: "grid cols" },
+      h("div", { class: "stack" },
+        card("From a new account to a subscription", "How many people got to each point",
+          first
+            ? h("div", { class: "lines" }, data.stages.map((stage, index) => {
+                const before = index ? data.stages[index - 1].count : stage.count;
+                const lost = index > 0 && index < 6 ? before - stage.count : 0;
+                return h("div", { class: "line" },
+                  h("div", { class: "name" }, stage.name, lost > 0 && h("span", { class: "tag hot" }, `${n(lost)} stopped before this`), h("b", {}, `${n(stage.count)} · ${share(stage.count, first)}%`)),
+                  bar(stage.count, first, index === 6 ? "green" : ""));
+              }))
+            : h("p", { class: "hint" }, "Nobody joined in this time.")),
+        h("section", { class: "plain" },
+          h("header", {}, h("h2", {}, "Screen by screen through setup"), h("span", { class: "end" }, data.reporting ? `${plural(data.reporting, "person", "people")} reported their screens` : "")),
+          data.reporting
+            ? h("div", { class: "rows" }, data.steps.map((step, index) => h("div", { class: "row" },
+                h("span", { class: "dot soft", style: { "--c": step.stopped ? "var(--accent-deep)" : "var(--ink-soft)" } }, index + 1),
+                h("span", { class: "what" }, h("b", {}, step.label), h("span", { class: "tags" }, step.some && h("span", { class: "tag" }, "Shown to some"), step.stopped > 0 && h("span", { class: "tag hot" }, `${plural(step.stopped, "person", "people")} stopped here`))),
+                h("span", { class: "cell meter" }, h("b", {}, `${n(step.reached)} reached it`), bar(step.reached, data.reporting)))))
+            : empty("No screens reported yet", "The app tells the server which setup screen a person reaches from the next version on. People using an older version are counted in the card above only."))),
+      h("div", { class: "stack" },
+        card("Where setup loses the most people", `${plural(data.unfinished, "person", "people")} started and did not finish`,
+          worst.length ? h("div", { class: "lines" }, worst.map((step) => line(step.label, step.stopped, worst[0].stopped, plural(step.stopped, "person", "people")))) : h("p", { class: "hint" }, "Nothing to show yet.")),
+        card("How this is counted", null, h("p", { class: "hint" }, "A person stopped at the last setup screen they opened without finishing. Only the screen is recorded, never the answer. The screens before sign-in are known only for people who went on to sign in, so someone who leaves earlier is not seen at all.")))));
+};
+
+// MARK: Usage
+
+draw.usage = async (show) => {
+  const data = await api("usage");
+  const kindNames = { write: "Writing messages", check: "Checking messages", "follow-up": "Questions asked back", voice: "Speaking messages", transcribe: "Writing down recordings", clone: "Making voice copies" };
+  const tokens = data.kinds.reduce((sum, row) => sum + row.tokensIn + row.tokensOut, 0);
+  const characters = data.kinds.reduce((sum, row) => sum + row.characters, 0);
+  const calls = data.kinds.reduce((sum, row) => sum + row.calls, 0);
+  const topBuild = Math.max(1, ...data.builds.map((row) => row.count));
+  show(
+    h("div", { class: "grid four" },
+      tile({ label: "Opened the app today", glyph: "people", value: n(data.opened.day), part: data.opened.day, whole: data.opened.month, tone: "blue", note: `${n(data.opened.week)} this week · ${n(data.opened.month)} this month` }),
+      tile({ label: "Listened, last 30 days", glyph: "ear", value: n(data.listeners), small: "people", note: `${n(data.heard)} messages heard · ${n(data.notes)} daily answers` }),
+      tile({ label: "AI writer tokens, 30 days", glyph: "brain", value: compact(tokens), note: data.models.writer ?? "The writer is off" }),
+      tile({ label: "Characters spoken, 30 days", glyph: "voice", value: compact(characters), note: data.models.voice ?? "The voice is off" })),
+    h("div", { class: "grid cols" },
+      h("div", { class: "stack" },
+        card("People listening each day", "Each person's own day, last 30 days", columns(data.days, (day) => day.listeners, "people")),
+        card("AI writer tokens each day", "In and out together, last 30 days",
+          tokens ? columns(data.days, (day) => day.tokens, "tokens", { colour: "var(--accent)" }) : h("p", { class: "hint" }, "Nothing counted yet. Counting starts with this version of the server.")),
+        card("Characters spoken each day", "Sent to the voice service, last 30 days",
+          characters ? columns(data.days, (day) => day.characters, "characters", { colour: "var(--blue)" }) : h("p", { class: "hint" }, "Nothing counted yet. Audio that is already saved is not spoken again.")),
+        h("section", { class: "plain" },
+          h("header", {}, h("h2", {}, "Who uses the most"), h("span", { class: "end" }, "Last 30 days")),
+          data.people.length
+            ? h("div", { class: "rows" }, data.people.map((row) => h("a", { class: "row", href: `#/people/${row.person.id}` },
+                h("span", { class: "dot soft", style: { "--c": "var(--accent-deep)" } }, (row.person.firstName || "?").slice(0, 1).toUpperCase()),
+                h("span", { class: "what" }, h("b", {}, row.person.firstName || "No name yet"), h("span", {}, `${plural(row.messages, "message")} · ${plural(row.calls, "call")}`)),
+                h("span", { class: "cell" }, h("b", {}, compact(row.tokens)), "tokens"),
+                h("span", { class: "cell" }, h("b", {}, compact(row.characters)), "characters spoken"))))
+            : empty("Nothing counted yet", "People show up here once messages are written and spoken."))),
+      h("div", { class: "stack" },
+        card("What it was used for", `${n(calls)} calls, last 30 days`,
+          data.kinds.length
+            ? h("div", { class: "lines" }, data.kinds.map((row) => h("div", { class: "line" },
+                h("div", { class: "name" }, kindNames[row.kind] ?? row.kind, h("b", {}, plural(row.calls, "call"))),
+                h("div", { class: "hint", style: { marginTop: "3px" } }, row.characters ? `${n(row.characters)} characters` : row.tokensIn + row.tokensOut ? `${n(row.tokensIn)} tokens in · ${n(row.tokensOut)} out` : "Counted by the call")))
+            )
+            : h("p", { class: "hint" }, "Nothing counted yet.")),
+        card("App builds in use", "The build each person last opened",
+          h("div", { class: "lines" }, data.builds.map((row) => line(row.build ? `Build ${row.build}` : "Not known yet", row.count, topBuild, plural(row.count, "person", "people"), "ink")))),
+        card("About these numbers", null, h("p", { class: "hint" }, "Tokens and characters are what the AI writer and the voice service bill by. To turn them into money, multiply by the prices on your Anthropic and ElevenLabs plans. One person's totals are on their page.")))));
+};
+
+// MARK: AI writer
+
+draw.writer = async (show) => {
+  const data = await api("writer");
+  const text = (title, note, body) => h("details", { class: "card fold" }, h("summary", {}, h("h2", {}, title), h("p", {}, note)), h("p", { class: "long" }, body));
+  show(
+    !data.enabled && h("div", { class: "banner" }, icon("alert"), h("span", {}, "No Claude key is set, so messages come from the built-in scripts. Set ", h("code", {}, "ANTHROPIC_API_KEY"), ".")),
+    h("div", { class: "grid three" },
+      tile({ label: "Model", glyph: "brain", value: h("span", { class: "smaller" }, data.model), note: data.enabled ? "Writes and checks every message" : "Not in use: no key" }),
+      tile({ label: "Lessons from reels", glyph: "bolt", value: n(data.lessons.length), note: "Ideas the writer may borrow" }),
+      tile({ label: "Ways to say it", glyph: "spark", value: n(data.approaches.length), note: data.approaches.map((item) => approachNames[item] ?? item).join(", ") })),
+    h("div", { class: "grid cols" },
+      h("div", { class: "stack" },
+        text("The rules the writer follows", "Sent with every message it writes", data.rules),
+        text("The rules for the check", "A second call reads each message before anyone hears it", data.checkRules),
+        text("The rules for asking back", "Used in setup, when someone types an answer", data.askBackRules),
+        h("section", { class: "plain" },
+          h("header", {}, h("h2", {}, "Lessons from reels"), h("span", { class: "end" }, plural(data.lessons.length, "lesson"))),
+          data.lessons.length
+            ? h("div", { class: "notes" }, data.lessons.map((lesson) => h("div", { class: "said" },
+                h("small", {}, approachNames[lesson.approach] ?? lesson.approach, lesson.areas.map((area) => h("span", { class: "tag" }, area)), lesson.likes > 0 && h("span", { class: "tag" }, `${compact(lesson.likes)} likes`)),
+                h("p", {}, lesson.idea),
+                lesson.whyItLands && h("div", { class: "hint" }, `Why people respond: ${lesson.whyItLands}`),
+                lesson.whatPeopleNeed && h("div", { class: "hint" }, `What people need: ${lesson.whatPeopleNeed}`))))
+            : empty("No lessons yet", "Save reels in reels/inbox, then run the two commands in the server README to turn them into lessons."))),
+      h("div", { class: "stack" },
+        card("What each kind of day tells the writer", null, h("div", { class: "notes inside" }, data.situations.map((item) => said2(kinds[item.id]?.label ?? item.id, item.note)))),
+        card("One person's data", null, h("p", { class: "hint" }, "To see exactly what the writer is given about someone, open their page under People and choose AI source data.")),
+        card("Changing the rules", null, h("p", { class: "hint" }, "The rules live in server/src/writer.ts and the lessons in server/src/lessons.json. They are shown here to read, and change with a deploy.")))));
+};
+
+// MARK: App lock
+
+draw.lock = async (show) => {
+  const data = await api("lock");
+  const lock = data.lock;
+  const field = (props) => h("input", { class: "field", ...props });
+  const paused = h("input", { type: "checkbox", class: "switch", checked: lock.paused, "aria-label": "Pause the app for everyone" });
+  const pausedMessage = h("textarea", { class: "field", rows: 3, maxlength: 240, placeholder: "We're making some changes. Please come back a little later." }, lock.pausedMessage);
+  const minimum = field({ type: "number", min: 0, max: 1000000, step: 1, value: lock.minimumBuild, "aria-label": "Oldest build allowed" });
+  const updateMessage = h("textarea", { class: "field", rows: 3, maxlength: 240, placeholder: "This version of Morrow me is no longer supported. Update to keep hearing your messages." }, lock.updateMessage);
+  const link = field({ type: "url", value: lock.updateUrl, placeholder: "https://apps.apple.com/app/…", "aria-label": "App Store link" });
+  const state = lock.paused ? "Paused for everyone" : lock.minimumBuild > 0 ? `Builds below ${lock.minimumBuild} must update` : "Open to everyone";
+  const topBuild = Math.max(1, ...data.builds.map((row) => row.count));
+
+  const save = async () => {
+    const body = { paused: paused.checked, pausedMessage: pausedMessage.value, minimumBuild: Number(minimum.value) || 0, updateMessage: updateMessage.value, updateUrl: link.value.trim() };
+    try {
+      await api("lock", { method: "PUT", body });
+      toast("Saved. The app picks it up the next time it is opened.");
+      frame();
+    } catch (error) {
+      toast(error.message === "update_link_needed" ? "Add the App Store link first, so people have somewhere to update." : "That could not be saved. Check the link starts with https://");
+    }
+  };
+  const button = h("button", { class: "pill", onclick: () => {
+    if (paused.checked && !lock.paused) return confirmAction("Pause the app for everyone?", "Nobody will be able to use Morrow me until you switch this off, paying subscribers included.", "Pause the app", save);
+    const raised = (Number(minimum.value) || 0) > lock.minimumBuild;
+    if (raised) return confirmAction(`Ask builds below ${Number(minimum.value)} to update?`, "People on an older build will see an update screen and cannot use the app until they update.", "Ask them to update", save);
+    save();
+  } }, icon("check", 18), "Save");
+
+  show(
+    h("div", { class: "grid cols" },
+      h("div", { class: "stack" },
+        h("section", { class: "card" },
+          h("div", { class: "state" }, state, h("span", { class: `live ${lock.paused || lock.minimumBuild > 0 ? "warn" : ""}` })),
+          h("p", {}, "The app asks the server each time it is opened.")),
+        card("Pause the app", "For work on the server, or an emergency",
+          h("label", { class: "choice" }, paused, h("span", {}, h("b", {}, "Pause the app for everyone"), h("small", {}, "Every build shows a short notice and nothing else."))),
+          h("label", { class: "label" }, "What people read while it is paused", pausedMessage)),
+        card("Ask old versions to update", "For when an old build no longer works with the server",
+          h("label", { class: "label" }, "Oldest build allowed (0 lets every build in)", minimum),
+          h("label", { class: "label" }, "What people read", updateMessage),
+          h("label", { class: "label" }, "App Store link for the Update button", link)),
+        h("div", { class: "actions" }, button)),
+      h("div", { class: "stack" },
+        card("Builds in use", "The build each person last opened",
+          h("div", { class: "lines" }, data.builds.map((row) => h("div", { class: "line" },
+            h("div", { class: "name" }, row.build ? `Build ${row.build}` : "Not known yet", row.locked && h("span", { class: "tag hot" }, "Must update"), h("b", {}, plural(row.count, "person", "people"))), bar(row.count, topBuild, "ink"))))),
+        card("Good to know", null, h("div", { class: "lines" },
+          h("p", { class: "hint" }, "Only builds that include this check obey it. Builds released before it keep working whatever is set here."),
+          h("p", { class: "hint" }, "The build is the number after the version in Xcode and TestFlight, for example 7 in 1.0 (7)."),
+          h("p", { class: "hint" }, "If the app cannot reach the server, it opens as usual. A pause never locks people out because of a bad connection."))))));
+};
+
+function confirmAction(title, text, yesLabel, run) {
+  const box = h("dialog", {}, h("h2", {}, title), h("p", {}, text),
+    h("div", { class: "actions" }, h("button", { class: "pill quiet small", onclick: () => box.close() }, "Cancel"),
+      h("button", { class: "pill danger small", onclick: () => { box.close(); run(); } }, yesLabel)));
+  box.addEventListener("close", () => box.remove());
+  document.body.append(box);
+  box.showModal();
+}
 
 // MARK: System
 

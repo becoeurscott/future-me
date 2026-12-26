@@ -98,6 +98,43 @@ create table if not exists usage (
 alter table messages add column if not exists approach text;
 alter table messages add column if not exists lesson text;
 alter table users add column if not exists noticed_after text;
+alter table subscriptions add column if not exists event_at timestamptz;
+alter table users add column if not exists app_build text;
+alter table users add column if not exists seen_at timestamptz;
+create table if not exists payments (
+  event_id text primary key,
+  user_id uuid references users(id) on delete set null,
+  kind text not null,
+  product text,
+  usd double precision not null,
+  currency text,
+  period text,
+  store text,
+  sandbox boolean not null default false,
+  at timestamptz not null default now()
+);
+create index if not exists payments_at on payments (at desc);
+create table if not exists setup_steps (
+  user_id uuid not null references users(id) on delete cascade,
+  step text not null,
+  reached_at timestamptz not null default now(),
+  primary key (user_id, step)
+);
+create table if not exists spend (
+  user_id uuid not null references users(id) on delete cascade,
+  day text not null,
+  kind text not null,
+  calls integer not null default 0,
+  tokens_in integer not null default 0,
+  tokens_out integer not null default 0,
+  characters integer not null default 0,
+  primary key (user_id, day, kind)
+);
+create table if not exists settings (
+  key text primary key,
+  value jsonb not null,
+  updated_at timestamptz not null default now()
+);
 `;
 
 /**

@@ -31,6 +31,8 @@ final class AppState {
     /// What the user said about today. Older ones are kept on the server.
     private(set) var todayNote: DailyNote?
     @ObservationIgnored private var sendingProfile = false
+    /// Today's message that was just heard to the end: a good moment to ask for a rating.
+    private(set) var justHeard: UUID?
 
     init() {
         var server = ServerAPI.configured
@@ -53,7 +55,10 @@ final class AppState {
 
     func start() async {
         #if DEBUG
-        if UserDefaults.standard.bool(forKey: "reset") { wipe() }
+        if UserDefaults.standard.bool(forKey: "reset") {
+            wipe()
+            Rating.asked = []
+        }
         if UserDefaults.standard.bool(forKey: "demo") { seedDemo() }
         #endif
         (api as? MockAPI)?.seed(profile: profile, checkIns: checkIns, sentCount: messages.count)
@@ -145,7 +150,11 @@ final class AppState {
         guard !messages[index].listened || messages[index].heardOn == nil else { return }
         messages[index].listened = true
         // Only a message heard on its own day counts toward the streak.
-        if Day.same(messages[index].date, Date()) { messages[index].heardOn = Date() }
+        if Day.same(messages[index].date, Date()) {
+            messages[index].heardOn = Date()
+            // Never on a day someone said they were struggling. They are asked on another day instead.
+            if isRegular(messages[index]), onDemandLeft == 2 { justHeard = id }
+        }
         save()
         refreshOutside()
         Task { [api] in try? await api.markHeard(id) }
@@ -216,6 +225,11 @@ final class AppState {
             if state(of: planned[index + 1]) == .trained { cameBack = true }
         }
         return RecapFacts(trained: trained.count, planned: max(planned.count, trained.count), cameBack: cameBack)
+    }
+
+    /// When scheduled messages were heard.
+    var heardDates: [Date] {
+        messages.filter(isRegular).compactMap(\.heardOn)
     }
 
     // MARK: Streak
