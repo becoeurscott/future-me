@@ -15,6 +15,7 @@ create table if not exists users (
   restores_used integer not null default 0,
   created_at timestamptz not null default now()
 );
+alter table users add column if not exists apple_refresh_token text;
 create table if not exists profiles (
   user_id uuid primary key references users(id) on delete cascade,
   data jsonb not null,

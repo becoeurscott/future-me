@@ -34,7 +34,7 @@ All but the first four need `Authorization: Bearer <session token>`.
 | Method and path | What it does |
 |---|---|
 | `GET /health` | Is the server up; are the writer and voice configured. |
-| `POST /auth/apple` | Checks a Sign in with Apple token and returns a session. |
+| `POST /auth/apple` | Checks a Sign in with Apple token and returns a session. An optional `authorizationCode` lets the server cancel Apple access later. |
 | `POST /auth/dev` | Test sign-in. Only when `DEV_LOGIN=1`, never in production. |
 | `POST /webhooks/subscription` | RevenueCat: subscription changes and bought streak restores. |
 | `GET /profile`, `PUT /profile` | The profile: name, goal, reasons, schedule, time zone, who speaks, faith, voice. |
@@ -56,7 +56,7 @@ All but the first four need `Authorization: Bearer <session token>`.
 | `GET /progress` | Streak, what a missed day cost, restore status, workouts, this week. |
 | `POST /streak/restore` | Restores a broken streak. First one free, later ones use a bought credit. |
 | `POST /devices` | Saves a push token. |
-| `DELETE /account` | Deletes the voice copy and everything stored for the user. |
+| `DELETE /account` | Deletes the voice copy and everything stored for the user, and cancels the app's Sign in with Apple access. |
 
 ## Ideas from reels
 
