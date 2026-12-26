@@ -46,6 +46,7 @@ export function speakerTitle(profile: Profile): string {
   return profile.speaker.name || "Someone who believes in you";
 }
 
-export function displayName(profile: Profile): string {
-  return profile.firstName || "friend";
+/** "Hey Ana", or only "Hey" when no name was given. A name is never made up. */
+export function greeting(profile: Profile): string {
+  return profile.firstName ? `Hey ${profile.firstName}` : "Hey";
 }

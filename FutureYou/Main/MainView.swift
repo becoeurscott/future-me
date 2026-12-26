@@ -132,11 +132,10 @@ struct HomeView: View {
     @Environment(\.scenePhase) private var scenePhase
     @State private var showCheckIn = false
     @State private var showStruggle = false
-    @State private var confirmRestore = false
 
     var body: some View {
         VStack(spacing: 0) {
-            ScreenHeader(title: "\(greeting), \(app.displayName)",
+            ScreenHeader(title: app.displayName.isEmpty ? greeting : "\(greeting), \(app.displayName)",
                          subtitle: Date().formatted(.dateTime.weekday(.wide).month(.wide).day())) {
                 Avatar(name: app.displayName)
             } trailing: {
@@ -147,9 +146,9 @@ struct HomeView: View {
                 VStack(spacing: 18) {
                     if let message = app.todayMessage {
                         player(message)
-                        if let lost = app.lostStreak { restoreCard(length: lost.length, days: lost.days.count) }
+                        if app.canRestore, let lost = app.lostStreak { restoreCard(length: lost.length, days: lost.days.count) }
                         actions
-                        AILabel(line: app.profile.voiceLine, isPreview: app.player.usesSystemVoice)
+                        AILabel(line: app.profile.voiceLine)
                             .arrive(11, .fade)
                     } else {
                         waiting
@@ -169,18 +168,9 @@ struct HomeView: View {
         }
         .sheet(isPresented: $showCheckIn) { CheckInView() }
         .sheet(isPresented: $showStruggle) { StruggleView() }
-        .confirmationDialog("Restore your streak for \(AppState.restorePrice)?", isPresented: $confirmRestore,
-                            titleVisibility: .visible) {
-            Button("Restore for \(AppState.restorePrice)") {
-                withAnimation(.snappy) { app.restoreStreak() }
-            }
-            Button("Not now", role: .cancel) {}
-        } message: {
-            Text("Preview build: purchases aren't connected yet, so nothing is charged.")
-        }
     }
 
-    /// Shown after a missed day. The first restore is free, later ones are paid.
+    /// Shown after a missed day, while the one free restore is still unused.
     private func restoreCard(length: Int, days: Int) -> some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack(spacing: 12) {
@@ -194,13 +184,8 @@ struct HomeView: View {
                 }
                 Spacer(minLength: 0)
             }
-            PillButton(title: app.restoreIsFree ? "Restore it, free this once" : "Restore for \(AppState.restorePrice)",
-                       icon: "arrow.uturn.backward", kind: .accent, expand: true) {
-                if app.restoreIsFree {
-                    withAnimation(.snappy) { app.restoreStreak() }
-                } else {
-                    confirmRestore = true
-                }
+            PillButton(title: "Restore it, free this once", icon: "arrow.uturn.backward", kind: .accent, expand: true) {
+                withAnimation(.snappy) { app.restoreStreak() }
             }
         }
         .card(padding: 18)
@@ -436,11 +421,10 @@ struct StruggleView: View {
                 VStack(spacing: 18) {
                     if let message {
                         MessageAura(id: message.id, text: message.script, size: 236, situation: message.situation)
-                        CaptionText(text: message.script,
-                                    spoken: app.player.isCurrent(message.id) ? app.player.spokenRange : nil)
+                        CaptionText(text: message.script)
                             .card(padding: 22)
                             .arrive(1)
-                        AILabel(line: app.profile.voiceLine, isPreview: app.player.usesSystemVoice)
+                        AILabel(line: app.profile.voiceLine)
                             .arrive(2, .fade)
                     } else if limitReached {
                         VStack(alignment: .leading, spacing: 10) {

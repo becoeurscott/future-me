@@ -35,7 +35,7 @@ enum DailyAlert {
 
             for (index, minutes) in profile.messageMinutes.enumerated() {
                 guard let time = Day.calendar.date(byAdding: .minute, value: minutes, to: day), time > now else { continue }
-                await add("message.\(offset).\(index)", title: "Future You", body: messageLine(for: profile), at: time)
+                await add("message.\(offset).\(index)", title: "Morrow me", body: messageLine(for: profile), at: time)
             }
 
             // Today's reminders stop once a message has been heard.

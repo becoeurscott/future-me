@@ -1,4 +1,3 @@
-import AVFoundation
 import CryptoKit
 import Foundation
 
@@ -25,21 +24,6 @@ struct VoiceConfig {
     var takesTags: Bool { model.hasPrefix("eleven_v3") || model.hasPrefix("eleven_v4") }
 }
 
-extension Situation {
-    /// How a message for this moment should sound: an ElevenLabs delivery tag and a speaking speed.
-    var delivery: (tag: String, speed: Double) {
-        switch self {
-        case .dayOne: ("[happy]", 1.0)
-        case .gymDay: ("[excited]", 1.03)
-        case .onStreak: ("[happy]", 1.02)
-        case .afterMiss: ("[reassuring]", 0.97)
-        case .restDay: ("[thoughtful]", 0.96)
-        case .struggling: ("[sympathetic]", 0.94)
-        case .recap: ("[thoughtful]", 1.0)
-        }
-    }
-}
-
 /// One voice the user can pick for their messages.
 struct VoiceOption: Identifiable, Equatable {
     let id: String
@@ -48,23 +32,7 @@ struct VoiceOption: Identifiable, Equatable {
     /// Identifies this voice's sample line to the player.
     let token = UUID()
 
-    /// True for the iPhone's built-in voices, used until an ElevenLabs key is set.
-    var isSystem: Bool { id.hasPrefix("com.apple.") }
-
     static func == (a: VoiceOption, b: VoiceOption) -> Bool { a.id == b.id }
-
-    /// English voices that ship with the phone. They stand in for the ElevenLabs list in preview builds.
-    static var systemVoices: [VoiceOption] {
-        var seen = Set<String>()
-        return AVSpeechSynthesisVoice.speechVoices()
-            .filter { $0.language.hasPrefix("en") && !$0.voiceTraits.contains(.isNoveltyVoice) && seen.insert($0.name).inserted }
-            .prefix(8)
-            .map { voice in
-                let gender = voice.gender == .male ? "Male" : voice.gender == .female ? "Female" : "Voice"
-                let region = Locale.current.localizedString(forRegionCode: String(voice.language.suffix(2))) ?? voice.language
-                return VoiceOption(id: voice.identifier, name: voice.name, detail: "\(gender) · \(region) · built-in preview voice")
-            }
-    }
 }
 
 enum VoiceError: Error {
@@ -72,7 +40,6 @@ enum VoiceError: Error {
     case server(status: Int, message: String?)
     case offline
     case unplayable
-    case noVoice
 
     /// One line for the person using the app.
     var plain: String {
@@ -81,7 +48,6 @@ enum VoiceError: Error {
         case .server(let status, let message): "ElevenLabs returned an error (\(status))" + (message.map { ": \($0)" } ?? ".")
         case .offline: "Couldn't reach ElevenLabs. Check the connection."
         case .unplayable: "The audio from ElevenLabs couldn't be played."
-        case .noVoice: "No ElevenLabs voice is chosen yet."
         }
     }
 }
@@ -136,26 +102,28 @@ struct ElevenLabsVoice {
             guard FileManager.default.fileExists(atPath: file.path) else { throw VoiceError.unplayable }
             return file
         case .live(let config):
-            let voice = voiceID.flatMap { $0.isEmpty ? nil : $0 } ?? config.voiceID
-            guard !voice.isEmpty else { throw VoiceError.noVoice }
+            let chosen = voiceID.flatMap { $0.isEmpty ? nil : $0 } ?? VoiceOption.standardID(setting: config.voiceID)
+            let voice = VoiceOption.currentID(chosen)
             return try await speech(text: text, situation: situation, voice: voice, config: config)
         }
     }
 
     private func speech(text: String, situation: Situation, voice: String, config: VoiceConfig) async throws -> URL {
-        let delivery = situation.delivery
-        let spoken = config.takesTags ? "\(delivery.tag) \(text)" : text
+        // Models that take cues get the slow, heartfelt delivery written in.
+        let spoken = config.takesTags ? Performance.perform(text, for: situation) : text
 
-        let digest = SHA256.hash(data: Data("\(voice)|\(config.model)|\(delivery.speed)|\(spoken)".utf8))
+        let digest = SHA256.hash(data: Data("\(voice)|\(config.model)|\(spoken)".utf8))
         let name = digest.map { String(format: "%02x", $0) }.joined().prefix(32)
         let file = Self.folder.appendingPathComponent("\(name).mp3")
         if FileManager.default.fileExists(atPath: file.path) { return file }
 
-        var settings: [String: Any] = ["similarity_boost": 0.75, "speed": delivery.speed]
+        var settings: [String: Any] = ["similarity_boost": 0.75]
         if config.takesTags {
+            // v3 and v4 have no speed setting: their pace comes from the cues.
             settings["stability"] = 0.5
         } else {
             // No tags on these models: a lower stability and some style give the voice more feeling.
+            settings["speed"] = 0.88
             settings["stability"] = 0.4
             settings["style"] = 0.35
             settings["use_speaker_boost"] = true
@@ -175,23 +143,6 @@ struct ElevenLabsVoice {
     }
 
     // MARK: Voices
-
-    /// The ready-made voices on the account, for the picker. Built-in phone voices when there is no key.
-    func voices() async throws -> [VoiceOption] {
-        guard let config else { return VoiceOption.systemVoices }
-        var request = request("/v2/voices", query: ["voice_type": "default", "page_size": "100"], config: config)
-        request.httpMethod = "GET"
-        let data = try await send(request)
-        let body = try JSONSerialization.jsonObject(with: data) as? [String: Any]
-        let list = body?["voices"] as? [[String: Any]] ?? []
-        return list.compactMap { voice in
-            guard let id = voice["voice_id"] as? String, let name = voice["name"] as? String else { return nil }
-            let labels = voice["labels"] as? [String: String] ?? [:]
-            let parts = [labels["gender"], labels["age"], labels["accent"], labels["description"] ?? labels["descriptive"]]
-            let detail = parts.compactMap { $0 }.map { $0.replacingOccurrences(of: "_", with: " ").capitalized }
-            return VoiceOption(id: id, name: name, detail: detail.isEmpty ? "ElevenLabs voice" : detail.joined(separator: " · "))
-        }
-    }
 
     /// Makes a copy of the user's voice from their own live recording and returns its ID.
     func clone(name: String, recording: URL) async throws -> String? {

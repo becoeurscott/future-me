@@ -6,9 +6,10 @@ import { config } from "./config.ts";
 import { addDays, localDay, localMinutes, lostStreak, messageMinutes, streak, trainingStreak, weekdayIndex } from "./day.ts";
 import type { DB } from "./db.ts";
 import { needsSupport, supportResources } from "./safety.ts";
-import { sampleLine } from "./scripts.ts";
+import { recapScript, sampleLine } from "./scripts.ts";
 import { profileSchema, type Profile, type Situation } from "./types.ts";
-import { cloneVoice, listVoices, removeVoice, speak, speechKey, transcribe, voiceConfigured, VoiceError, type VoiceOption } from "./voice.ts";
+import { cloneVoice, removeVoice, speak, speechKey, transcribe, voiceConfigured, VoiceError } from "./voice.ts";
+import { currentVoiceId, isReadyVoice, readyVoices, standardVoiceId, withCurrentVoice } from "./voices.ts";
 import { writeMessage } from "./writer.ts";
 
 declare module "fastify" {
@@ -48,7 +49,7 @@ export async function buildApp(db: DB, options: { logger?: boolean; now?: () => 
 
   async function loadProfile(userId: string): Promise<Profile | null> {
     const rows = await db.query<{ data: unknown }>("select data from profiles where user_id = $1", [userId]);
-    return rows[0] ? profileSchema.parse(rows[0].data) : null;
+    return rows[0] ? withCurrentVoice(profileSchema.parse(rows[0].data)) : null;
   }
 
   async function saveProfile(userId: string, profile: Profile): Promise<void> {
@@ -78,14 +79,6 @@ export async function buildApp(db: DB, options: { logger?: boolean; now?: () => 
     const row = rows[0];
     if (!row || row.status === "expired") return false;
     return !row.expires_at || row.expires_at > now();
-  }
-
-  let voiceList: { at: number; voices: VoiceOption[] } | undefined;
-  /** The ready-made voices, remembered for ten minutes. */
-  async function readyVoices(): Promise<VoiceOption[]> {
-    if (!voiceConfigured()) return [];
-    if (!voiceList || Date.now() - voiceList.at > 600_000) voiceList = { at: Date.now(), voices: await listVoices() };
-    return voiceList.voices;
   }
 
   const present = (row: MessageRow) => ({
@@ -173,7 +166,7 @@ export async function buildApp(db: DB, options: { logger?: boolean; now?: () => 
 
   // MARK: Open routes
 
-  app.get("/health", async () => ({ ok: true, writer: config.writer.enabled, voice: voiceConfigured() }));
+  app.get("/health", async () => ({ ok: true, writer: config.writer.enabled, voice: voiceConfigured(), voices: readyVoices.length }));
 
   async function signIn(appleSub: string) {
     const existing = await db.query<{ id: string }>("select id from users where apple_sub = $1", [appleSub]);
@@ -284,17 +277,14 @@ export async function buildApp(db: DB, options: { logger?: boolean; now?: () => 
     api.put("/profile", async (request, reply) => {
       const parsed = profileSchema.safeParse(request.body);
       if (!parsed.success) return fail(reply, 422, "invalid_profile", { issues: parsed.error.issues.map((issue) => `${issue.path.join(".")}: ${issue.message}`) });
-      const profile = parsed.data;
+      const profile = withCurrentVoice(parsed.data);
 
       // Text about self-harm or not eating gets support resources, and is not saved for the writer.
       if (needsSupport([profile.why, profile.stoppedBefore, profile.speaker.personality].join(" "))) {
         return fail(reply, 422, "support", { resources: supportResources });
       }
       // A chosen voice must be one of the ready-made ones, never someone else's voice copy.
-      if (profile.speaker.voiceId && voiceConfigured()) {
-        const allowed = await readyVoices();
-        if (!allowed.some((voice) => voice.id === profile.speaker.voiceId)) return fail(reply, 422, "unknown_voice");
-      }
+      if (profile.speaker.voiceId && voiceConfigured() && !isReadyVoice(profile.speaker.voiceId)) return fail(reply, 422, "unknown_voice");
       await saveProfile(request.userId, profile);
       return { profile };
     });
@@ -342,13 +332,13 @@ export async function buildApp(db: DB, options: { logger?: boolean; now?: () => 
       const row = rows[0];
       if (!row?.recording) return fail(reply, 409, "recording_required");
       if (!voiceConfigured()) {
-        // No voice service: the recording is not kept, and the app speaks with the phone's voice.
+        // No voice service: the recording is not kept, and messages can only be read.
         await db.query("update voices set recording = null where user_id = $1", [request.userId]);
         return { ok: true, hasOwnVoice: false, preview: true };
       }
       try {
         // The voice is named with a random tag, never with the person's name.
-        const voiceId = await cloneVoice(Buffer.from(row.recording), `Future You voice ${randomUUID().slice(0, 6)}`);
+        const voiceId = await cloneVoice(Buffer.from(row.recording), `Morrow me voice ${randomUUID().slice(0, 6)}`);
         // The original recording is removed once the voice copy exists.
         await db.query("update voices set voice_id = $2, recording = null where user_id = $1", [request.userId, voiceId]);
         if (row.voice_id) await removeVoice(row.voice_id).catch(() => app.log.warn("an old voice copy could not be removed"));
@@ -373,21 +363,16 @@ export async function buildApp(db: DB, options: { logger?: boolean; now?: () => 
       return { ok: true };
     });
 
-    api.get("/voices", async (_request, reply) => {
-      try {
-        return { configured: voiceConfigured(), voices: await readyVoices() };
-      } catch (error) {
-        return fail(reply, 502, "voice_failed", { problem: error instanceof VoiceError ? error.message : "The voice list could not be loaded." });
-      }
-    });
+    api.get("/voices", async () => ({ configured: voiceConfigured(), voices: voiceConfigured() ? readyVoices : [] }));
 
     api.get<{ Params: { id: string } }>("/voices/:id/sample", async (request, reply) => {
       const profile = await requireProfile(request.userId, reply);
       if (!profile) return;
       if (!voiceConfigured()) return fail(reply, 404, "no_voice");
       try {
-        if (!(await readyVoices()).some((voice) => voice.id === request.params.id)) return fail(reply, 404, "unknown_voice");
-        const bytes = await audioFor(request.userId, sampleLine(profile), "dayOne", request.params.id);
+        const voiceId = currentVoiceId(request.params.id);
+        if (!isReadyVoice(voiceId)) return fail(reply, 404, "unknown_voice");
+        const bytes = await audioFor(request.userId, sampleLine(profile), "dayOne", voiceId);
         return reply.type("audio/mpeg").send(bytes);
       } catch (error) {
         return fail(reply, 502, "voice_failed", { problem: error instanceof VoiceError ? error.message : "The sample could not be made." });
@@ -478,17 +463,40 @@ export async function buildApp(db: DB, options: { logger?: boolean; now?: () => 
       return { message: present(rows[0]) };
     });
 
+    /** The user's own voice, the one they picked, or the standard one. */
+    async function voiceFor(userId: string, profile: Profile): Promise<string> {
+      const own = await db.query<{ voice_id: string | null }>("select voice_id from voices where user_id = $1", [userId]);
+      return (profile.voiceMode === "own" ? own[0]?.voice_id : profile.speaker.voiceId) || standardVoiceId(config.voice.defaultVoiceId);
+    }
+
+    // Only numbers come in: nobody can type words for a voice to say.
+    api.post("/recap/audio", async (request, reply) => {
+      const profile = await requireProfile(request.userId, reply);
+      if (!profile) return;
+      const day = z.number().int().min(0).max(7);
+      const week = z.object({ trained: day, planned: day, cameBack: z.boolean() }).safeParse(request.body);
+      if (!week.success) return fail(reply, 422, "bad_recap");
+      if (!voiceConfigured()) return fail(reply, 404, "no_voice");
+      try {
+        const bytes = await audioFor(request.userId, recapScript(profile, week.data), "restDay", await voiceFor(request.userId, profile));
+        return reply.type("audio/mpeg").send(bytes);
+      } catch (error) {
+        return fail(reply, 502, "voice_failed", { problem: error instanceof VoiceError ? error.message : "The recap could not be made." });
+      }
+    });
+
     api.get<{ Params: { id: string } }>("/messages/:id/audio", async (request, reply) => {
       const profile = await requireProfile(request.userId, reply);
       if (!profile) return;
       const rows = await db.query<MessageRow>(`select ${messageColumns} from messages where id = $1 and user_id = $2`, [request.params.id, request.userId]);
       if (!rows[0]) return fail(reply, 404, "not_found");
-      const own = await db.query<{ voice_id: string | null }>("select voice_id from voices where user_id = $1", [request.userId]);
-      const voiceId = (profile.voiceMode === "own" ? own[0]?.voice_id : profile.speaker.voiceId) || config.voice.defaultVoiceId;
-      // Without a voice the app speaks the script with the phone's own voice.
-      if (!voiceConfigured() || !voiceId) return fail(reply, 404, "no_voice");
+      const voiceId = await voiceFor(request.userId, profile);
+      // Without a voice service the message can only be read.
+      if (!voiceConfigured()) return fail(reply, 404, "no_voice");
       try {
-        return reply.type("audio/mpeg").send(await audioFor(request.userId, rows[0].script, rows[0].situation, voiceId));
+        // Made first: a failure must still be able to answer in JSON.
+        const bytes = await audioFor(request.userId, rows[0].script, rows[0].situation, voiceId);
+        return reply.type("audio/mpeg").send(bytes);
       } catch (error) {
         return fail(reply, 502, "voice_failed", { problem: error instanceof VoiceError ? error.message : "The audio could not be made." });
       }

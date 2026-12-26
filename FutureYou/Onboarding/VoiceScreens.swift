@@ -189,9 +189,8 @@ struct BuildingView: View {
         }
 
         try? await api.saveProfile(updated)
-        let name = updated.firstName.isEmpty ? "friend" : updated.firstName
         let fallback = DailyMessage(situation: .dayOne,
-                                    script: ScriptLibrary.first(name: name, goal: updated.goal ?? .consistent, why: ""))
+                                    script: ScriptLibrary.first(name: updated.firstName, goal: updated.goal ?? .consistent, why: ""))
         let message = (try? await api.firstMessage()) ?? fallback
         advance()
 
@@ -258,7 +257,7 @@ struct FirstMessageView: View {
                             .frame(maxWidth: .infinity, alignment: .leading)
                     }
 
-                    AILabel(line: profile.voiceLine, isPreview: app.player.usesSystemVoice)
+                    AILabel(line: profile.voiceLine)
                         .arrive(3, .fade)
 
                     Group {

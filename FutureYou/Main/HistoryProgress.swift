@@ -162,11 +162,10 @@ struct MessageSheet: View {
                 ScrollView {
                     VStack(spacing: 18) {
                         MessageAura(id: message.id, text: message.script, size: 236, situation: message.situation)
-                        CaptionText(text: message.script,
-                                    spoken: app.player.isCurrent(message.id) ? app.player.spokenRange : nil)
+                        CaptionText(text: message.script)
                             .card(padding: 22)
                             .arrive(2)
-                        AILabel(line: app.profile.voiceLine, isPreview: app.player.usesSystemVoice)
+                        AILabel(line: app.profile.voiceLine)
                             .arrive(3, .fade)
                     }
                     .padding(.horizontal, 20)

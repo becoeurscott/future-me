@@ -1,4 +1,4 @@
-import { goalPhrase, speakerTitle, displayName, type Profile, type Situation } from "./types.ts";
+import { goalPhrase, greeting, speakerTitle, type Profile, type Situation } from "./types.ts";
 
 // The built-in scripts. They are used when the AI writer is not configured, fails, or returns
 // something that breaks the rules. Every one follows the same rules as the writer: no shame, no
@@ -49,10 +49,9 @@ const actions: Record<Exclude<Situation, "dayOne">, string> = {
 };
 
 function opener(profile: Profile): string {
-  const name = displayName(profile);
   return profile.speaker.kind === "someone"
-    ? `Hey ${name}. It's ${speakerTitle(profile)}.`
-    : `Hey ${name}. It's you, a year from now.`;
+    ? `${greeting(profile)}. It's ${speakerTitle(profile)}.`
+    : `${greeting(profile)}. It's you, a year from now.`;
 }
 
 export function fallbackScript(situation: Situation, profile: Profile, variant: number): { script: string; theme: string } {
@@ -78,10 +77,20 @@ export function fallbackScript(situation: Situation, profile: Profile, variant: 
   return { script: parts.join(" "), theme: `${situation} basics` };
 }
 
-/** The line each voice in the picker says, so the user hears it as their person. */
+/** The weekly recap. ScriptLibrary.recap in the app shows the same words: change both together. */
+export function recapScript(profile: Profile, week: { trained: number; planned: number; cameBack: boolean }): string {
+  const middle = week.cameBack
+    ? "You missed a day and came back the next time. That return is the habit."
+    : week.trained >= week.planned
+      ? "Every one of them. Notice how ordinary that felt. That's the point."
+      : "Some days went another way, and that's part of a real week.";
+  const start = profile.firstName ? `${profile.firstName}, here's` : "Here's";
+  return `${start} your week. So far you've trained ${week.trained} of the ${week.planned} days you planned. ${middle} Next week, keep the same days. One small thing: choose the time of your first session now.`;
+}
+
+/** The line each voice in the picker says, so the user hears it as their person. It names no one. */
 export function sampleLine(profile: Profile): string {
-  const name = displayName(profile);
   return profile.speaker.kind === "someone"
-    ? `Hey ${name}, it's ${speakerTitle(profile)}. I see the best in you, and I'll be here every day to remind you.`
-    : `Hey ${name}. It's you, a year from now. I've seen how far you go. Let's get there together.`;
+    ? `Hey, it's ${speakerTitle(profile)}. I see the best in you, and I'll be here every day to remind you.`
+    : "Hey. It's you, a year from now. I've seen how far you go. Let's get there together.";
 }

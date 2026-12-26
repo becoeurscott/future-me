@@ -103,7 +103,7 @@ struct Profile: Codable, Equatable {
     /// The line shown wherever a message is played.
     var voiceLine: String {
         if speaker.isSomeone { return "AI-generated. Not \(speaker.title)'s real voice." }
-        return voiceMode == .own ? "AI-generated in your own voice" : "AI-generated in a standard voice"
+        return voiceMode == .own ? "AI-generated in your own voice" : "AI-generated voice: \(speaker.voiceName ?? VoiceOption.ready[0].name)"
     }
 
     /// When each message of the day arrives, as minutes after midnight.
@@ -225,26 +225,9 @@ enum Plan: String, Codable, CaseIterable {
     case yearly, weekly
 
     var title: String { self == .yearly ? "Yearly" : "Weekly" }
+    /// The US price, shown only until Apple has answered with the local one.
     var price: String { self == .yearly ? "$29.99" : "$4.99" }
-    var detail: String { self == .yearly ? "About $0.58 a week" : "Billed every week" }
-}
-
-struct Subscription: Codable, Equatable {
-    var plan: Plan?
-    var startedAt: Date?
-
-    var trialEnds: Date? {
-        guard plan == .yearly, let startedAt else { return nil }
-        return Day.calendar.date(byAdding: .day, value: 7, to: startedAt)
-    }
-
-    var summary: String {
-        guard let plan else { return "Not subscribed" }
-        if let trialEnds, trialEnds > Date() {
-            return "\(plan.title) · free until \(trialEnds.formatted(.dateTime.month(.abbreviated).day()))"
-        }
-        return "\(plan.title) · \(plan.price)"
-    }
+    var detail: String { self == .yearly ? "Billed once a year" : "Billed every week" }
 }
 
 // MARK: - Days

@@ -39,8 +39,8 @@ enum ServerError: Error {
     var plain: String {
         switch self {
         case .signedOut: "You're signed out. Sign in again to hear your messages in your chosen voice."
-        case .offline: "Couldn't reach the Future You server. Check the connection."
-        case .refused(let status, _, let problem): problem ?? "The Future You server returned an error (\(status))."
+        case .offline: "Couldn't reach the server. Check the connection."
+        case .refused(let status, _, let problem): problem ?? "The server returned an error (\(status))."
         case .cancelled: ""
         case .appleFailed: "Sign in with Apple didn't finish. Try again."
         }
@@ -49,7 +49,7 @@ enum ServerError: Error {
 
 /// The sign-in session is kept in the Keychain, never in plain app storage.
 private enum Keychain {
-    private static let service = "com.futureyou.app.session"
+    private static let service = "com.ebenezer.futureme.session"
 
     private static func query(_ account: String) -> [String: Any] {
         [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service, kSecAttrAccount as String: account]
@@ -192,8 +192,7 @@ final class ServerAPI: FutureYouAPI, RemoteAudio {
             "name": String(profile.speaker.name.prefix(40)),
             "personality": String(profile.speaker.personality.prefix(1200))
         ]
-        // A built-in phone voice is spoken on the phone, so the server is not told about it.
-        if let id = profile.speaker.voiceID, !id.hasPrefix("com.apple.") {
+        if let id = profile.speaker.voiceID {
             speaker["voiceId"] = id
             if let name = profile.speaker.voiceName { speaker["voiceName"] = String(name.prefix(80)) }
         }
@@ -342,14 +341,18 @@ final class ServerAPI: FutureYouAPI, RemoteAudio {
         return try await audio("/voices/\(path)/sample", name: "sample|\(voiceID)", keep: false)
     }
 
-    /// Downloads audio into the saved-audio folder. Nil means the server has no voice for it,
-    /// so the phone should speak the words itself.
-    private func audio(_ path: String, name: String, keep: Bool) async throws -> URL? {
+    func recapAudio(_ week: RecapFacts, voiceKey: String) async throws -> URL? {
+        try await audio("/recap/audio", name: "recap|\(week.trained)|\(week.planned)|\(week.cameBack)|\(voiceKey)", keep: false,
+                        json: ["trained": week.trained, "planned": week.planned, "cameBack": week.cameBack])
+    }
+
+    /// Downloads audio into the saved-audio folder. Nil means the server has no audio for it.
+    private func audio(_ path: String, name: String, keep: Bool, json: [String: Any]? = nil) async throws -> URL? {
         let digest = SHA256.hash(data: Data(name.utf8)).map { String(format: "%02x", $0) }.joined().prefix(32)
         let file = ElevenLabsVoice.folder.appendingPathComponent("\(digest).mp3")
         if keep, FileManager.default.fileExists(atPath: file.path) { return file }
         do {
-            let data = try await send("GET", path, timeout: 120)
+            let data = try await send(json == nil ? "GET" : "POST", path, json: json, timeout: 120)
             guard !data.isEmpty else { return nil }
             try FileManager.default.createDirectory(at: ElevenLabsVoice.folder, withIntermediateDirectories: true)
             try data.write(to: file, options: .atomic)

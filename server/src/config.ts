@@ -12,7 +12,7 @@ export const config = {
   databaseUrl: env.DATABASE_URL || undefined,
   // Outside production a fresh secret is made on each start, so sessions end when the server restarts.
   sessionSecret: env.SESSION_SECRET || randomBytes(32).toString("hex"),
-  appleBundleId: env.APPLE_BUNDLE_ID || "com.futureyou.app",
+  appleBundleId: env.APPLE_BUNDLE_ID || "com.ebenezer.futureme",
   devLogin: env.DEV_LOGIN === "1" && !production,
   requireSubscription: env.REQUIRE_SUBSCRIPTION === "1",
   revenueCatSecret: env.REVENUECAT_WEBHOOK_SECRET || undefined,

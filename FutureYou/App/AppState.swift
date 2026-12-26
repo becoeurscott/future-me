@@ -11,7 +11,6 @@ final class AppState {
     private(set) var profile = Profile()
     private(set) var messages: [DailyMessage] = []
     private(set) var checkIns: [CheckIn] = []
-    private(set) var subscription = Subscription()
     private(set) var onDemandDates: [Date] = []
     private(set) var onboarded = false
     /// Missed days the user restored, so they no longer break the streak.
@@ -20,11 +19,9 @@ final class AppState {
     private(set) var restoresUsed = 0
 
     @ObservationIgnored let player = MessagePlayer()
-    /// The Future You server when an address is set, otherwise a stand-in that lives on the phone.
+    /// The Morrow me server when an address is set, otherwise a stand-in that lives on the phone.
     @ObservationIgnored let api: FutureYouAPI
 
-    /// Placeholder price for restoring a streak after the free one. Purchases are not connected yet.
-    static let restorePrice = "$0.99"
     private static let storageKey = "futureyou.state.v2"
 
     init() {
@@ -36,7 +33,9 @@ final class AppState {
         api = server ?? MockAPI()
         player.remote = server
         load()
+        profile.speaker.useCurrentVoice()
         player.voiceID = profile.speechVoiceID
+        player.recapFacts = { [weak self] in self?.weekFacts() }
         player.onFinish = { [weak self] id in
             self?.markListened(id)
         }
@@ -57,10 +56,9 @@ final class AppState {
         stage = onboarded ? .main : .onboarding
     }
 
-    func completeOnboarding(profile: Profile, firstMessage: DailyMessage?, plan: Plan) {
+    func completeOnboarding(profile: Profile, firstMessage: DailyMessage?) {
         self.profile = profile
         if let firstMessage { messages = [firstMessage] }
-        subscription = Subscription(plan: plan, startedAt: Date())
         onboarded = true
         player.voiceID = profile.speechVoiceID
         save()
@@ -160,6 +158,12 @@ final class AppState {
     }
 
     func weeklyRecap() -> DailyMessage {
+        let week = weekFacts()
+        let script = ScriptLibrary.recap(name: displayName, trained: week.trained, planned: week.planned, cameBack: week.cameBack)
+        return DailyMessage(situation: .recap, script: script)
+    }
+
+    private func weekFacts() -> RecapFacts {
         let week = Day.currentWeek().filter { $0 <= Date() }
         let planned = week.filter { profile.trainingDays.contains(Day.index(of: $0)) }
         let trained = week.filter { state(of: $0) == .trained }
@@ -167,9 +171,7 @@ final class AppState {
         for (index, day) in planned.enumerated().dropLast() where state(of: day) == .missed {
             if state(of: planned[index + 1]) == .trained { cameBack = true }
         }
-        let script = ScriptLibrary.recap(name: displayName, trained: trained.count,
-                                         planned: max(planned.count, trained.count), cameBack: cameBack)
-        return DailyMessage(situation: .recap, script: script)
+        return RecapFacts(trained: trained.count, planned: max(planned.count, trained.count), cameBack: cameBack)
     }
 
     // MARK: Streak
@@ -224,12 +226,12 @@ final class AppState {
         return (missed, length)
     }
 
-    var restoreIsFree: Bool { restoresUsed == 0 }
+    /// One broken streak can be brought back, free. After that a missed day counts.
+    var canRestore: Bool { restoresUsed == 0 }
 
-    /// Brings a broken streak back by forgiving the missed days. The first restore is free.
-    /// Later ones are paid; until purchases are connected nothing is charged.
+    /// Brings a broken streak back by forgiving the missed days.
     func restoreStreak() {
-        guard let lost = lostStreak else { return }
+        guard canRestore, let lost = lostStreak else { return }
         forgiven.append(contentsOf: lost.days)
         restoresUsed += 1
         save()
@@ -289,9 +291,8 @@ final class AppState {
         return days / 7 + 1
     }
 
-    var displayName: String {
-        profile.firstName.isEmpty ? "friend" : profile.firstName
-    }
+    /// Empty until the user gives a name.
+    var displayName: String { profile.firstName }
 
     // MARK: Settings
 
@@ -385,7 +386,6 @@ final class AppState {
         var profile: Profile
         var messages: [DailyMessage]
         var checkIns: [CheckIn]
-        var subscription: Subscription
         var onDemandDates: [Date]
         var onboarded: Bool
         var forgiven: [Date]
@@ -394,7 +394,7 @@ final class AppState {
 
     private func save() {
         let snapshot = Snapshot(profile: profile, messages: messages, checkIns: checkIns,
-                                subscription: subscription, onDemandDates: onDemandDates, onboarded: onboarded,
+                                onDemandDates: onDemandDates, onboarded: onboarded,
                                 forgiven: forgiven, restoresUsed: restoresUsed)
         if let data = try? JSONEncoder().encode(snapshot) {
             UserDefaults.standard.set(data, forKey: Self.storageKey)
@@ -407,7 +407,6 @@ final class AppState {
         profile = snapshot.profile
         messages = snapshot.messages
         checkIns = snapshot.checkIns
-        subscription = snapshot.subscription
         onDemandDates = snapshot.onDemandDates
         onboarded = snapshot.onboarded
         forgiven = snapshot.forgiven
@@ -418,7 +417,6 @@ final class AppState {
         profile = Profile()
         messages = []
         checkIns = []
-        subscription = Subscription()
         onDemandDates = []
         onboarded = false
         forgiven = []
@@ -479,7 +477,6 @@ final class AppState {
                                 listened: heard, heardOn: heard ? date : nil, favourite: offset == 3 || offset == 9)
         }
 
-        subscription = Subscription(plan: .yearly, startedAt: Day.daysAgo(2))
         onDemandDates = []
         forgiven = []
         restoresUsed = flags.integer(forKey: "restoresUsed")

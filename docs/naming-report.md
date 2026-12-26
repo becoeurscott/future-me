@@ -72,6 +72,51 @@ Top three: **Future Voice** (carries the two most valuable words and covers both
 Suggested keyword field for the top pick (99 characters):
 `workout,fitness,discipline,habit,streak,affirmations,coach,mentor,clone,mindset,goal,widget,you,dad`
 
+## Second round: names for a voice that believes in you
+
+Added 25 December 2026, after the app gained a second speaker ("someone who believes in me") and faith-based messages. The first round leaned on the future self; these also fit a parent, a coach or a friend. Same check as above, App Store only: Apple's public search returns the top results, so "free" means none of those had the phrase in its name. No web or trademark search was done for these.
+
+| Name | App Store | Notes |
+|---|---|---|
+| Proud of You | Free | What a parent, a coach or a future self would say. Warm and easy to remember. A common phrase, so weak as a trademark |
+| Rooting for You | Free | Same idea, a little longer and more casual |
+| Believed | Free | One word, taken from "someone who believes in me". More ownable than a phrase |
+| Future Echo | Free | Keeps "future" and hints at a voice. Says nothing about a parent or coach |
+| In Your Corner | Taken in part | "srsly: in your corner" (3,901 ratings) and "Coach In Your Corner" already use it |
+| Hearten | Taken | "Hearten: Kind Video Messages" and an AI relationship coach use it |
+| Got Your Back | Taken in part | Two small apps use it |
+| Morning Voice | Crowded | Four small apps use it |
+| Kinvoice | Taken | "KinVoice: Family Voice Memory" |
+
+Each of "Proud of You: Daily Motivation" and "Future Voice: Daily Motivation" is exactly 30 characters, the limit for an app name.
+
+## Third round: shorter and punchier
+
+Added 25 December 2026, after Future Voice, Proud of You, Believed and Selfcall were all turned down. Same App Store-only check.
+
+- Free: Wiser Me, Upvoice, Dawn Call, Rise Call, Faith and Works.
+- Close to an existing app: Next Me ("NextMe: Virtual Queuing", "Glow Up: NextMe").
+- Taken or crowded: Show Up, First Word, Wake Up Call, Vow, Kept, Cornerman, Hypeman, Champ, Braver, Become, Onward, Keep Going, Daily Call, Still Standing.
+
+## Fourth round: strong and driven
+
+Added 25 December 2026. The brief: short, punchy, gym energy, in the spirit of "Lock In" and "Dialed". Same App Store-only check, 28 names.
+
+| Name | App Store | Notes |
+|---|---|---|
+| No Quit | Free | An attitude in two words. Also what a coach or a parent says: "there's no quit in you" |
+| Zeroed In | Free | Closest in feel to Lock In and Dialed: focus |
+| Dug In | Free | Stubborn, grounded. Less obviously about the gym |
+| Go Mode | Nearly | One small app, "GoMode" (12 ratings, Productivity) |
+| Day Won | Nearly | A play on "day one". Two "DayWon" apps with no ratings |
+| Spot Me | Nearly | Gym term for someone who has your back. One app with the same name in Health & Fitness, no ratings |
+| Bet on Me | Nearly | One app, "Bet On Me: Quit Betting", no ratings |
+| Me vs Me | Taken in part | Two small apps, one on habits and discipline |
+
+Taken or crowded: Driven, Earned, Prove It, One More, Primed, Fired Up, Outwork, Tunnel Vision, Clocked In, Win the Day, Amped, Raise the Bar, Spotter, Relentless, Undeniable, Iron Will, Locked In, Stay Ready, Wired In, Outlast.
+
+"No Quit: Daily Gym Motivation" is 29 characters and "Zeroed In: Gym Motivation" is 25, both inside the 30-character limit.
+
 ## Before committing
 
 Run USPTO and EUIPO searches on the chosen name, and check keyword popularity in Apple Search Ads. Neither was possible in this research.

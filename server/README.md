@@ -16,7 +16,7 @@ It listens on `http://localhost:8787`. With no `DATABASE_URL` it keeps its data 
 | Without | What happens |
 |---|---|
 | `ANTHROPIC_API_KEY` | Messages come from a small built-in set of scripts. |
-| `ELEVENLABS_API_KEY` | No audio, voice list or voice copy. The app speaks with the phone's voice. |
+| `ELEVENLABS_API_KEY` | No audio, voice list or voice copy. Messages can be read but not played. |
 | `REVENUECAT_WEBHOOK_SECRET` | The subscription webhook answers 503. |
 
 `npm test` runs the tests with no keys and an in-memory database. `npm run typecheck` checks the types.
@@ -50,6 +50,7 @@ All but the first four need `Authorization: Bearer <session token>`.
 | `GET /messages` | History. |
 | `POST /messages/:id/heard` | Marks it heard. Counts for the streak only on the message's own day. |
 | `POST /messages/:id/favourite` | Adds or removes a favourite. |
+| `POST /recap/audio` | The weekly recap as speech, written by the server from the week's numbers. |
 | `GET /messages/:id/audio` | The message as speech (MP3), made once and kept. 404 when no voice is set. |
 | `POST /checkins` | Today's check-in: trained, feeling, obstacle. |
 | `GET /progress` | Streak, what a missed day cost, restore status, workouts, this week. |

@@ -83,7 +83,7 @@ final class MockAPI: FutureYouAPI {
     func firstMessage() async throws -> DailyMessage {
         try await pause(1.2)
         sentCount = max(sentCount, 1)
-        let name = profile.firstName.isEmpty ? "friend" : profile.firstName
+        let name = profile.firstName
         let goal = profile.goal ?? .consistent
         let script = profile.speaker.isSomeone || profile.faith
             ? ScriptLibrary.composedFirst(speaker: profile.speaker, name: name, goal: goal, why: profile.why, faith: profile.faith)
@@ -93,7 +93,7 @@ final class MockAPI: FutureYouAPI {
 
     func todayMessage(slot: Int) async throws -> DailyMessage {
         try await pause(1.2)
-        let name = profile.firstName.isEmpty ? "friend" : profile.firstName
+        let name = profile.firstName
         defer { sentCount += 1 }
 
         // The future self speaking plainly uses the first-person library. Anyone else, or a
@@ -136,7 +136,7 @@ final class MockAPI: FutureYouAPI {
         guard onDemandToday.count < 2 else { throw APIError.dailyLimitReached }
         try await pause(2.2)
         onDemandToday.append(Date())
-        let name = profile.firstName.isEmpty ? "friend" : profile.firstName
+        let name = profile.firstName
         let script = profile.speaker.isSomeone || profile.faith
             ? ScriptLibrary.composed(.struggling, variant: onDemandToday.count, speaker: profile.speaker, name: name, faith: profile.faith)
             : ScriptLibrary.daily(.struggling, variant: onDemandToday.count, name: name, streak: 0)
@@ -185,7 +185,7 @@ struct OwnVoice {
 
         guard api.isPreview, let voice = ElevenLabsVoice.configured else {
             // The server keeps the transcript and the voice copy; the app never holds the voice's ID.
-            let trouble = "Your voice couldn't be created, so a standard voice is used for now."
+            let trouble = "Your voice couldn't be created, so a voice from our list is used for now."
             do {
                 try await api.uploadVoiceSamples([recording])
             } catch {
@@ -211,10 +211,10 @@ struct OwnVoice {
         afterTranscript()
         do {
             // The voice is named with a random tag, not the person's name.
-            result.voiceID = try await voice.clone(name: "Future You voice \(UUID().uuidString.prefix(6))", recording: recording)
+            result.voiceID = try await voice.clone(name: "Morrow me voice \(UUID().uuidString.prefix(6))", recording: recording)
         } catch {
             result.cloneFailed = true
-            result.problem = "Your voice couldn't be created, so a standard voice is used for now. " + ((error as? VoiceError)?.plain ?? "")
+            result.problem = "Your voice couldn't be created, so a voice from our list is used for now. " + ((error as? VoiceError)?.plain ?? "")
         }
         return result
     }

@@ -10,13 +10,24 @@ enum ScriptLibrary {
     to remind you why. Today, start small: put your shoes by the door.
     """
 
+    /// "Hey Ana", or only "Hey" when no name was given. A name is never made up.
+    private static func hey(_ name: String) -> String { name.isEmpty ? "Hey" : "Hey \(name)" }
+
+    /// Fills in the name, or takes its place out of the greeting when there is none.
+    private static func addressed(_ script: String, to name: String) -> String {
+        guard name.isEmpty else { return script.replacingOccurrences(of: "{name}", with: name) }
+        return script
+            .replacingOccurrences(of: "(?<=\\w),? \\{name\\}", with: "", options: .regularExpression)
+            .replacingOccurrences(of: "{name}", with: "Hey")
+    }
+
     static func first(name: String, goal: GoalType, why: String) -> String {
         let reason = why.trimmingCharacters(in: .whitespacesAndNewlines)
         let whyLine = reason.isEmpty
             ? "You knew why it mattered, even if you couldn't put it into words yet."
             : "You told me why it mattered. You said: \(reason.trimmingCharacters(in: CharacterSet(charactersIn: ".!?")))."
         return """
-        Hey \(name). It's you, a year from today. I remember this exact week. You'd just decided to \
+        \(hey(name)). It's you, a year from today. I remember this exact week. You'd just decided to \
         \(goal.phrase), and you weren't sure it would stick this time. \(whyLine) I still carry that. \
         I won't tell you it got easy, because some mornings it didn't. What changed is that you stopped \
         waiting to feel ready and started showing up anyway. Small sessions. Ordinary days. That's all \
@@ -28,8 +39,7 @@ enum ScriptLibrary {
 
     static func daily(_ situation: Situation, variant: Int, name: String, streak: Int) -> String {
         let options = scripts[situation] ?? scripts[.gymDay]!
-        return options[abs(variant) % options.count]
-            .replacingOccurrences(of: "{name}", with: name)
+        return addressed(options[abs(variant) % options.count], to: name)
             .replacingOccurrences(of: "{streak}", with: "\(max(streak, 2))")
     }
 
@@ -40,7 +50,7 @@ enum ScriptLibrary {
                 ? "Every one of them. Notice how ordinary that felt. That's the point."
                 : "Some days went another way, and that's part of a real week.")
         return """
-        \(name), here's your week. So far you've trained \(trained) of the \(planned) days you planned. \(middle) \
+        \(name.isEmpty ? "Here's" : "\(name), here's") your week. So far you've trained \(trained) of the \(planned) days you planned. \(middle) \
         Next week, keep the same days. One small thing: choose the time of your first session now.
         """
     }
@@ -143,16 +153,16 @@ enum ScriptLibrary {
     // MARK: Someone else speaking, and faith-based messages
 
     /// The line each voice in the picker says, so the user hears it as their person.
-    static func sampleLine(speaker: Speaker, name: String) -> String {
+    static func sampleLine(speaker: Speaker) -> String {
         speaker.isSomeone
-            ? "Hey \(name), it's \(speaker.title). I see the best in you, and I'll be here every day to remind you."
-            : "Hey \(name). It's you, a year from now. I've seen how far you go. Let's get there together."
+            ? "Hey, it's \(speaker.title). I see the best in you, and I'll be here every day to remind you."
+            : "Hey. It's you, a year from now. I've seen how far you go. Let's get there together."
     }
 
     /// A message built from parts: who is speaking, what today is, an optional line from the Bible,
     /// and one small action. Used when someone other than the future self speaks, or for faith-based messages.
     static func composed(_ situation: Situation, variant: Int, speaker: Speaker, name: String, faith: Bool) -> String {
-        let opener = speaker.isSomeone ? "Hey \(name). It's \(speaker.title)." : "Hey \(name). It's you, a year from now."
+        let opener = speaker.isSomeone ? "\(hey(name)). It's \(speaker.title)." : "\(hey(name)). It's you, a year from now."
         var parts = [opener, bodies[situation] ?? bodies[.gymDay]!]
         if faith, let lines = faithLines[situation] ?? faithLines[.gymDay] {
             parts.append(lines[abs(variant) % lines.count])
@@ -167,8 +177,8 @@ enum ScriptLibrary {
         let whyLine = reason.isEmpty ? "You know why it matters, even if it's hard to put into words."
                                      : "You told me why it matters. You said: \(reason)."
         let opener = speaker.isSomeone
-            ? "Hey \(name). It's \(speaker.title). I'm glad you asked me to be here for this."
-            : "Hey \(name). It's you, a year from today."
+            ? "\(hey(name)). It's \(speaker.title). I'm glad you asked me to be here for this."
+            : "\(hey(name)). It's you, a year from today."
         var parts = [
             opener,
             "You've decided to \(goal.phrase). \(whyLine) You don't need a perfect week. You need today, and then the next one. I'll be here for each of them."

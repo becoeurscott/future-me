@@ -74,7 +74,7 @@ struct DayWidgetView: View {
     var body: some View {
         Group {
             if !entry.state.ready {
-                Text("Open Future You to set up your daily message.")
+                Text("Open Morrow me to set up your daily message.")
                     .font(.system(size: 14, weight: .medium))
                     .foregroundStyle(Look.ink)
             } else if family == .systemMedium {

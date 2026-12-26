@@ -12,7 +12,7 @@ struct WidgetState: Codable {
     var deadline = Date()
     var nextMessage: Date?
 
-    static let group = "group.com.futureyou.app"
+    static let group = "group.com.ebenezer.futureme"
     private static let key = "widget.state"
     private static let didItKey = "widget.didIt"
 

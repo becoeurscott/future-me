@@ -18,7 +18,7 @@ struct AuraBeat {
     /// True when the beat follows real loudness instead of word starts.
     private var loud = false
 
-    init(now: Date, wordAt: Date?, speaking: Bool, still: Bool, level: Double? = nil) {
+    init(now: Date, speaking: Bool, still: Bool, level: Double? = nil) {
         self.speaking = speaking
         moves = !still
         if still {
@@ -37,9 +37,9 @@ struct AuraBeat {
             hit = min(1, level * 1.15)
             energy = min(1, 0.24 + 0.8 * level)
         } else {
-            since = wordAt.map { max(0, now.timeIntervalSince($0)) } ?? 1
-            hit = speaking ? exp(-since / 0.22) : 0
-            energy = speaking ? min(1, 0.36 + 0.64 * hit) : 0
+            since = 1
+            hit = 0
+            energy = speaking ? 0.36 : 0
         }
         shake = CGSize(width: sin(seconds * 47) * 0.6 + sin(seconds * 71) * 0.4,
                        height: sin(seconds * 53 + 1.3) * 0.6 + sin(seconds * 83) * 0.4)
@@ -182,6 +182,8 @@ struct MessageAura: View {
     var voiceLine: String?
     /// True once there is nothing more to hear for now: the aura rests and does not open.
     var locked = false
+    /// Audio that ships with the app, for the sample on the first screen.
+    var recording: URL?
 
     @State private var showFull = false
     @State private var arrived = false
@@ -192,11 +194,11 @@ struct MessageAura: View {
 
         Button {
             showFull = true
-            if !speaking { player.toggle(id: id, text: text, situation: situation) }
+            if !speaking { player.toggle(id: id, text: text, situation: situation, recording: recording) }
         } label: {
             TimelineView(.animation(minimumInterval: 1.0 / 60.0, paused: reduceMotion)) { timeline in
                 ZStack {
-                    AuraGlow(beat: AuraBeat(now: timeline.date, wordAt: nil, speaking: false, still: reduceMotion))
+                    AuraGlow(beat: AuraBeat(now: timeline.date, speaking: false, still: reduceMotion))
                     Text(hint)
                         .font(.fy(15, .semibold))
                         .foregroundStyle(Theme.ink)
@@ -217,7 +219,8 @@ struct MessageAura: View {
             if now { showFull = true }
         }
         .fullScreenCover(isPresented: $showFull) {
-            AuraScreen(id: id, text: text, situation: situation, voiceLine: voiceLine ?? app.profile.voiceLine)
+            AuraScreen(id: id, text: text, situation: situation, voiceLine: voiceLine ?? app.profile.voiceLine,
+                       recording: recording)
                 .environment(app)
         }
     }
@@ -234,30 +237,33 @@ struct AuraScreen: View {
     let text: String
     let situation: Situation
     let voiceLine: String
+    var recording: URL?
 
     var body: some View {
         let player = app.player
         let current = player.isCurrent(id)
         let speaking = current && player.isSpeaking
-        let wordAt = speaking ? player.wordAt : nil
         let loading = current && player.isLoading
         let paused = current && player.isPaused
         let finished = current && !speaking && player.progress >= 1
+        let problem = current && !finished ? player.voiceNote : nil
 
         ZStack {
             Theme.bg.ignoresSafeArea()
 
             Button {
-                player.toggle(id: id, text: text, situation: situation)
+                player.toggle(id: id, text: text, situation: situation, recording: recording)
             } label: {
                 TimelineView(.animation(minimumInterval: 1.0 / 60.0, paused: reduceMotion)) { timeline in
-                    AuraGlow(beat: AuraBeat(now: timeline.date, wordAt: wordAt, speaking: speaking, still: reduceMotion,
+                    AuraGlow(beat: AuraBeat(now: timeline.date, speaking: speaking, still: reduceMotion,
                                             level: speaking ? player.loudness() : nil),
                              fills: true)
                 }
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+            .disabled(problem != nil)
+            .accessibilityHidden(problem != nil)
             .ignoresSafeArea()
             .accessibilityLabel(speaking ? "Pause message" : loading ? "Getting your voice" : "Go on with message")
 
@@ -266,18 +272,16 @@ struct AuraScreen: View {
                     Spacer()
                     CircleButton(icon: "xmark", label: "Close") { dismiss() }
                 }
-                Spacer()
-                Text(loading ? "Getting your voice" : "Tap to go on")
-                    .font(.fy(15, .semibold))
-                    .opacity(loading || paused ? 1 : 0)
-                    .accessibilityHidden(!loading)
-                if current, let note = player.voiceNote {
-                    Text(note)
-                        .font(.fy(12))
-                        .foregroundStyle(Theme.inkSoft)
-                        .multilineTextAlignment(.center)
+                if let problem {
+                    unplayed(problem)
+                } else {
+                    Spacer()
+                    Text(loading ? "Getting your voice" : "Tap to go on")
+                        .font(.fy(15, .semibold))
+                        .opacity(loading || paused ? 1 : 0)
+                        .accessibilityHidden(!loading)
+                    AILabel(line: voiceLine)
                 }
-                AILabel(line: voiceLine, isPreview: player.usesSystemVoice)
             }
             .padding(.horizontal, 20)
             .padding(.top, 10)
@@ -288,5 +292,25 @@ struct AuraScreen: View {
             if done { dismiss() }
         }
         .onDisappear { player.stop() }
+    }
+
+    /// The voice can't be reached: no other voice steps in, so the message is there to read.
+    private func unplayed(_ problem: String) -> some View {
+        VStack(spacing: 16) {
+            Label(problem, systemImage: "exclamationmark.circle.fill")
+                .font(.fy(13, .medium))
+                .foregroundStyle(Theme.accentDeep)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            ScrollView {
+                CaptionText(text: text).card(padding: 22)
+                    .padding(.bottom, 20)
+            }
+            .scrollClipDisabled()
+            PillButton(title: "Try again", icon: "arrow.clockwise") {
+                app.player.toggle(id: id, text: text, situation: situation, recording: recording)
+            }
+            TextLink(title: "I've read it") { app.player.markRead() }
+        }
     }
 }

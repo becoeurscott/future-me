@@ -26,6 +26,8 @@
 	<string>$(ELEVENLABS_VOICE_ID)</string>
 	<key>FutureYouServerHost</key>
 	<string>$(FUTUREYOU_SERVER_HOST)</string>
+	<key>ITSAppUsesNonExemptEncryption</key>
+	<false/>
 	<key>NSAppTransportSecurity</key>
 	<dict>
 		<key>NSAllowsLocalNetworking</key>

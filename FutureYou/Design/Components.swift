@@ -141,7 +141,9 @@ struct Avatar: View {
     var size: CGFloat = 44
 
     var body: some View {
-        Text(String(name.prefix(1)).uppercased())
+        Group {
+            if name.isEmpty { Image(systemName: "person.fill") } else { Text(String(name.prefix(1)).uppercased()) }
+        }
             .font(.fy(size * 0.4, .semibold))
             .foregroundStyle(.white)
             .frame(width: size, height: size)
@@ -342,20 +344,12 @@ struct DayPill: View {
 struct AILabel: View {
     /// Who or what the voice is, from `Profile.voiceLine`.
     let line: String
-    let isPreview: Bool
 
     var body: some View {
-        VStack(spacing: 4) {
-            Label(line, systemImage: "waveform")
-                .font(.fy(12, .medium))
-                .foregroundStyle(Theme.inkSoft)
-            if isPreview {
-                Text("Preview build: audio plays in the system voice")
-                    .font(.fy(11))
-                    .foregroundStyle(Theme.inkSoft)
-            }
-        }
-        .frame(maxWidth: .infinity)
+        Label(line, systemImage: "waveform")
+            .font(.fy(12, .medium))
+            .foregroundStyle(Theme.inkSoft)
+            .frame(maxWidth: .infinity)
     }
 }
 
@@ -382,33 +376,16 @@ struct BigHeading: View {
     }
 }
 
-/// Captions that follow the voice word by word.
+/// The words of a message.
 struct CaptionText: View {
     let text: String
-    var spoken: NSRange?
 
     var body: some View {
-        Text(attributed)
+        Text(text)
             .font(.fy(19, .medium))
             .lineSpacing(6)
+            .foregroundStyle(Theme.ink)
             .frame(maxWidth: .infinity, alignment: .leading)
             .fixedSize(horizontal: false, vertical: true)
-    }
-
-    private var attributed: AttributedString {
-        let full = text as NSString
-        guard let spoken, spoken.location + spoken.length <= full.length else {
-            var plain = AttributedString(text)
-            plain.foregroundColor = Theme.ink
-            return plain
-        }
-        var before = AttributedString(full.substring(to: spoken.location))
-        before.foregroundColor = Theme.ink
-        var current = AttributedString(full.substring(with: spoken))
-        current.foregroundColor = Theme.ink
-        current.backgroundColor = Theme.accent.opacity(0.3)
-        var after = AttributedString(full.substring(from: spoken.location + spoken.length))
-        after.foregroundColor = Theme.inkSoft
-        return before + current + after
     }
 }

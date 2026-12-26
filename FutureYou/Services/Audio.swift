@@ -3,59 +3,55 @@ import Observation
 
 /// Where finished audio comes from when the Future You server makes it.
 protocol RemoteAudio: AnyObject {
-    /// The audio for a saved message. Nil when the server has no voice for it and the phone should speak.
+    /// The audio for a saved message. Nil when the server has none.
     func messageAudio(_ id: UUID, voiceKey: String) async throws -> URL?
     /// One voice saying hello, for the voice picker.
     func sampleAudio(voiceID: String) async throws -> URL?
+    /// The weekly recap. The server writes the words itself from these numbers.
+    func recapAudio(_ week: RecapFacts, voiceKey: String) async throws -> URL?
+}
+
+/// What the weekly recap is about.
+struct RecapFacts: Equatable {
+    var trained: Int
+    var planned: Int
+    var cameBack: Bool
 }
 
 /// Speaks a message. Real audio comes from the Future You server (or, in a preview build with a key,
 /// straight from ElevenLabs), and the player reports how loud the voice is so the aura can follow it.
-/// Without either, or if the audio can't be fetched, it falls back to the system voice and reports
-/// each word as it starts.
+/// Only the chosen voice ever speaks. When its audio can't be fetched the player says why, and the
+/// message can be read instead.
 @Observable
-final class MessagePlayer: NSObject, AVSpeechSynthesizerDelegate, AVAudioPlayerDelegate {
+final class MessagePlayer: NSObject, AVAudioPlayerDelegate {
     private(set) var currentID: UUID?
     private(set) var isSpeaking = false
     /// True while the audio is being fetched from ElevenLabs.
     private(set) var isLoading = false
     private(set) var isPaused = false
-    private(set) var spokenRange: NSRange?
     private(set) var progress: Double = 0
-    /// When the word being spoken began (system voice only). The aura pulses from this.
-    private(set) var wordAt: Date?
-    /// Why the last message was not spoken by ElevenLabs, in plain words. Nil when it was.
+    /// Why the current message can't be played, in plain words. Nil when it can.
     private(set) var voiceNote: String?
-    /// True when the server had no voice for the last message, so the phone spoke it.
-    private(set) var phoneSpoke = false
 
     @ObservationIgnored var onFinish: ((UUID) -> Void)?
     /// The voice messages are spoken in, set from the profile. Nil uses the default.
     @ObservationIgnored var voiceID: String?
     /// The server that makes the audio. Nil when the app runs without one.
     @ObservationIgnored var remote: RemoteAudio?
+    /// This week's numbers, for the recap.
+    @ObservationIgnored var recapFacts: (() -> RecapFacts?)?
     @ObservationIgnored private let voice = ElevenLabsVoice.configured
-    @ObservationIgnored private let synthesizer = AVSpeechSynthesizer()
-    @ObservationIgnored private var active: AVSpeechUtterance?
     @ObservationIgnored private var audio: AVAudioPlayer?
     @ObservationIgnored private var request: Task<Void, Never>?
-    @ObservationIgnored private var length = 1
     @ObservationIgnored private var smoothed = 0.0
-
-    override init() {
-        super.init()
-        synthesizer.delegate = self
-    }
-
-    /// True when messages are spoken by the system voice instead of ElevenLabs.
-    var usesSystemVoice: Bool { (voice == nil && remote == nil) || voiceNote != nil || phoneSpoke }
 
     func isCurrent(_ id: UUID) -> Bool { currentID == id }
 
     /// Starts, pauses or resumes a message. `speaker` overrides the profile's voice, for voice samples.
-    func toggle(id: UUID, text: String, situation: Situation, speaker: String? = nil) {
+    /// `recording` is audio that ships with the app.
+    func toggle(id: UUID, text: String, situation: Situation, speaker: String? = nil, recording: URL? = nil) {
         guard currentID == id else {
-            start(id: id, text: text, situation: situation, speaker: speaker)
+            start(id: id, text: text, situation: situation, speaker: speaker, recording: recording)
             return
         }
         if isLoading { return }
@@ -71,17 +67,13 @@ final class MessagePlayer: NSObject, AVSpeechSynthesizerDelegate, AVAudioPlayerD
             }
             return
         }
-        if active != nil, synthesizer.isPaused {
-            synthesizer.continueSpeaking()
-            isSpeaking = true
-            isPaused = false
-        } else if active != nil, synthesizer.isSpeaking {
-            synthesizer.pauseSpeaking(at: .word)
-            isSpeaking = false
-            isPaused = true
-        } else {
-            start(id: id, text: text, situation: situation, speaker: speaker)
-        }
+        start(id: id, text: text, situation: situation, speaker: speaker, recording: recording)
+    }
+
+    /// The message couldn't be played and was read instead. It counts as heard.
+    func markRead() {
+        guard voiceNote != nil else { return }
+        finish()
     }
 
     func stop() {
@@ -89,19 +81,15 @@ final class MessagePlayer: NSObject, AVSpeechSynthesizerDelegate, AVAudioPlayerD
         request = nil
         audio?.stop()
         audio = nil
-        active = nil
-        synthesizer.stopSpeaking(at: .immediate)
         isSpeaking = false
         isLoading = false
         isPaused = false
         currentID = nil
-        spokenRange = nil
-        wordAt = nil
         progress = 0
         smoothed = 0
     }
 
-    /// How loud the voice is right now, from 0 to 1, while real audio plays. Nil for the system voice.
+    /// How loud the voice is right now, from 0 to 1, while audio plays.
     func loudness() -> Double? {
         guard let audio, audio.isPlaying else {
             smoothed = 0
@@ -114,65 +102,49 @@ final class MessagePlayer: NSObject, AVSpeechSynthesizerDelegate, AVAudioPlayerD
         return smoothed
     }
 
-    private func start(id: UUID, text: String, situation: Situation, speaker: String?) {
+    private func start(id: UUID, text: String, situation: Situation, speaker: String?, recording: URL?) {
         stop()
         voiceNote = nil
-        phoneSpoke = false
         currentID = id
-        length = max(1, (text as NSString).length)
 
-        // A built-in phone voice is spoken on the device. Anything else is an ElevenLabs voice.
-        let chosen = speaker ?? voiceID
-        let builtIn = chosen.flatMap { $0.hasPrefix("com.apple.") ? $0 : nil }
-
-        // With a server, it makes the audio: for a saved message, or for one voice's sample line.
-        if let remote, builtIn == nil {
-            isLoading = true
-            let voiceKey = voiceID ?? ""
-            request = Task { @MainActor [weak self] in
-                do {
-                    let file: URL?
-                    if let speaker {
-                        file = try await remote.sampleAudio(voiceID: speaker)
-                    } else {
-                        file = try await remote.messageAudio(id, voiceKey: voiceKey)
-                    }
-                    guard let self, !Task.isCancelled, self.currentID == id, self.isLoading else { return }
-                    if let file {
-                        try self.play(file)
-                    } else {
-                        self.phoneSpoke = true
-                        self.isLoading = false
-                        self.speak(text, builtIn: nil)
-                    }
-                } catch {
-                    guard let self, !Task.isCancelled, self.currentID == id, self.isLoading else { return }
-                    let reason = (error as? ServerError)?.plain ?? (error as? VoiceError)?.plain ?? ""
-                    self.voiceNote = reason.isEmpty ? "The audio couldn't be played." : reason
-                    self.isLoading = false
-                    self.speak(text, builtIn: nil)
-                }
-            }
+        if let recording {
+            do { try play(recording) } catch { fail(VoiceError.unplayable.plain) }
             return
         }
-
-        guard let voice, builtIn == nil else {
-            speak(text, builtIn: builtIn)
+        guard remote != nil || voice != nil else {
+            fail("Voices play once the app is connected.")
             return
         }
         isLoading = true
         request = Task { @MainActor [weak self] in
             do {
-                let file = try await voice.audio(text: text, situation: situation, voiceID: chosen)
+                let file = try await self?.fetch(id: id, text: text, situation: situation, speaker: speaker)
                 guard let self, !Task.isCancelled, self.currentID == id, self.isLoading else { return }
-                try self.play(file)
+                if let file { try self.play(file) } else { self.fail("This can't be played right now.") }
             } catch {
                 guard let self, !Task.isCancelled, self.currentID == id, self.isLoading else { return }
-                self.voiceNote = (error as? VoiceError)?.plain ?? VoiceError.unplayable.plain
-                self.isLoading = false
-                self.speak(text, builtIn: nil)
+                let reason = (error as? ServerError)?.plain ?? (error as? VoiceError)?.plain ?? ""
+                self.fail(reason.isEmpty ? "The audio couldn't be played." : reason)
             }
         }
+    }
+
+    /// The server makes the audio when there is one. A preview build with a key asks ElevenLabs itself.
+    private func fetch(id: UUID, text: String, situation: Situation, speaker: String?) async throws -> URL? {
+        guard let remote else {
+            return try await voice?.audio(text: text, situation: situation, voiceID: speaker ?? voiceID)
+        }
+        if let speaker { return try await remote.sampleAudio(voiceID: speaker) }
+        if situation == .recap {
+            guard let week = recapFacts?() else { return nil }
+            return try await remote.recapAudio(week, voiceKey: voiceID ?? "")
+        }
+        return try await remote.messageAudio(id, voiceKey: voiceID ?? "")
+    }
+
+    private func fail(_ note: String) {
+        voiceNote = note
+        isLoading = false
     }
 
     private func activateSession() {
@@ -197,44 +169,11 @@ final class MessagePlayer: NSObject, AVSpeechSynthesizerDelegate, AVAudioPlayerD
         isSpeaking = true
     }
 
-    private func speak(_ text: String, builtIn: String?) {
-        activateSession()
-        let utterance = AVSpeechUtterance(string: text)
-        utterance.voice = builtIn.flatMap { AVSpeechSynthesisVoice(identifier: $0) } ?? AVSpeechSynthesisVoice(language: "en-US")
-        utterance.rate = 0.47
-        utterance.pitchMultiplier = 0.96
-
-        active = utterance
-        isSpeaking = true
-        synthesizer.speak(utterance)
-    }
-
     private func finish() {
         isSpeaking = false
         isPaused = false
-        spokenRange = nil
-        wordAt = nil
         progress = 1
         if let id = currentID { onFinish?(id) }
-    }
-
-    func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer,
-                           willSpeakRangeOfSpeechString characterRange: NSRange,
-                           utterance: AVSpeechUtterance) {
-        DispatchQueue.main.async {
-            guard utterance === self.active else { return }
-            self.spokenRange = characterRange
-            self.wordAt = Date()
-            self.progress = min(1, Double(characterRange.location + characterRange.length) / Double(self.length))
-        }
-    }
-
-    func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didFinish utterance: AVSpeechUtterance) {
-        DispatchQueue.main.async {
-            guard utterance === self.active else { return }
-            self.active = nil
-            self.finish()
-        }
     }
 
     func audioPlayerDidFinishPlaying(_ player: AVAudioPlayer, successfully flag: Bool) {

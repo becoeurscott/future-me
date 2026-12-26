@@ -37,7 +37,7 @@ struct NotificationsView: View {
 
                     VStack(alignment: .leading, spacing: 3) {
                         HStack {
-                            Text("Future You").font(.fy(14, .semibold))
+                            Text("Morrow me").font(.fy(14, .semibold))
                             Spacer()
                             Text("now").font(.fy(12)).foregroundStyle(Theme.inkSoft)
                         }
@@ -69,12 +69,16 @@ struct NotificationsView: View {
 
 // MARK: - 12 Paywall
 
+/// The two plans. Shown after setup, and again whenever there is no active subscription.
 struct PaywallView: View {
-    let headline: String
-    let onSubscribe: (Plan) -> Void
+    @Environment(AppState.self) private var app
+    @Environment(Store.self) private var store
+    @Environment(\.openURL) private var openURL
 
     @State private var plan: Plan = .yearly
     @State private var notice: String?
+    @State private var busy = false
+    @State private var confirmDelete = false
 
     private let benefits = [
         ("sunrise.fill", "A new message each morning"),
@@ -82,8 +86,14 @@ struct PaywallView: View {
         ("flame.fill", "Streaks and a weekly recap")
     ]
 
+    private var headline: String {
+        let profile = app.profile
+        if profile.speaker.isSomeone { return "Hear from \(profile.speaker.title), every day" }
+        return profile.voiceMode == .own ? "Wake up to your own voice, every day" : "Wake up to future you, every day"
+    }
+
     var body: some View {
-        StepScaffold(title: "Choose a plan", subtitle: "Future You Plus") {
+        StepScaffold(title: "Choose a plan", subtitle: "Morrow me Plus") {
             VStack(spacing: 20) {
                 BigHeading(title: headline)
 
@@ -104,7 +114,7 @@ struct PaywallView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
 
                 VStack(spacing: 12) {
-                    planRow(.yearly, tag: "7 days free").arrive(5)
+                    planRow(.yearly, tag: store.offersTrial ? "7 days free" : nil).arrive(5)
                     planRow(.weekly, tag: nil).arrive(6)
                 }
 
@@ -118,6 +128,8 @@ struct PaywallView: View {
 
                 if let notice {
                     Text(notice).font(.fy(13, .medium)).foregroundStyle(Theme.accentDeep)
+                        .multilineTextAlignment(.center)
+                        .fixedSize(horizontal: false, vertical: true)
                         .transition(.opacity.combined(with: .offset(y: 8)))
                 }
             }
@@ -125,23 +137,75 @@ struct PaywallView: View {
             .animation(Motion.select, value: notice)
         } footer: {
             VStack(spacing: 0) {
-                PillButton(title: plan == .yearly ? "Start my 7 free days" : "Subscribe for $4.99 a week",
-                           icon: "arrow.right") {
-                    onSubscribe(plan)
+                PillButton(title: buttonTitle, icon: "arrow.right") { buy() }
+                    .disabled(busy)
+                HStack(spacing: 0) {
+                    TextLink(title: "Restore") { restore() }
+                    TextLink(title: "Terms") { openURL(Links.terms) }
+                    TextLink(title: "Privacy") { openURL(Links.privacy) }
+                    TextLink(title: "Delete account") { confirmDelete = true }
                 }
-                HStack(spacing: 4) {
-                    TextLink(title: "Restore") { notice = "No earlier purchase was found for this Apple account." }
-                    TextLink(title: "Terms") { notice = "Terms of use open here once the website is live." }
-                    TextLink(title: "Privacy") { notice = "The privacy policy opens here once the website is live." }
+                .disabled(busy)
+            }
+        }
+        .task { await store.loadProducts() }
+        .confirmationDialog("Delete your account?", isPresented: $confirmDelete, titleVisibility: .visible) {
+            Button("Delete account and all data", role: .destructive) {
+                busy = true
+                Task {
+                    if await !app.deleteAccount() {
+                        notice = "Your account couldn't be deleted just now. Nothing was removed. Try again in a moment."
+                    }
+                    busy = false
                 }
             }
+        } message: {
+            Text("This removes your voice, your messages and your progress. It can't be undone.")
         }
     }
 
+    private var buttonTitle: String {
+        if busy { return "One moment" }
+        if plan == .yearly {
+            return store.offersTrial ? "Start my 7 free days" : "Subscribe for \(store.price(.yearly)) a year"
+        }
+        return "Subscribe for \(store.price(.weekly)) a week"
+    }
+
     private var terms: String {
-        plan == .yearly
-            ? "Free for 7 days, then $29.99 a year. Renews each year until you cancel. Cancel anytime in your Apple account."
-            : "$4.99 a week, charged today. Renews each week until you cancel. Cancel anytime in your Apple account."
+        if plan == .yearly {
+            return store.offersTrial
+                ? "Free for 7 days, then \(store.price(.yearly)) a year. Renews each year until you cancel. Cancel anytime in your Apple account."
+                : "\(store.price(.yearly)) a year, charged today. Renews each year until you cancel. Cancel anytime in your Apple account."
+        }
+        return "\(store.price(.weekly)) a week, charged today. Renews each week until you cancel. Cancel anytime in your Apple account."
+    }
+
+    private func buy() {
+        busy = true
+        notice = nil
+        Task {
+            do {
+                // Backing out of Apple's sheet needs no message. RootView moves on once the plan is active.
+                _ = try await store.purchase(plan)
+            } catch Store.Failure.unavailable {
+                notice = "The plans couldn't be loaded. Check your connection and try again."
+            } catch {
+                notice = "The purchase didn't go through. You were not charged. Try again."
+            }
+            busy = false
+        }
+    }
+
+    private func restore() {
+        busy = true
+        notice = nil
+        Task {
+            if await !store.restore() {
+                notice = "No active subscription was found for this Apple account."
+            }
+            busy = false
+        }
     }
 
     private func planRow(_ option: Plan, tag: String?) -> some View {
@@ -168,7 +232,8 @@ struct PaywallView: View {
                     Text(option.detail).font(.fy(13)).foregroundStyle(Theme.inkSoft)
                 }
                 Spacer()
-                Text(option.price).font(.fy(22, .medium)).tracking(-0.5)
+                Text(store.price(option)).font(.fy(22, .medium)).tracking(-0.5)
+                    .contentTransition(.opacity)
             }
             .padding(.horizontal, 20)
             .frame(height: 84)

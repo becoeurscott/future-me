@@ -9,7 +9,7 @@ An iPhone app that speaks a short daily message to keep you training: from your 
 
 ## Run the app
 
-1. Copy `Config/Secrets.example.xcconfig` to `Config/Secrets.xcconfig`. It can stay empty: the app then speaks with the phone's voice. Never commit the copy.
+1. Copy `Config/Secrets.example.xcconfig` to `Config/Secrets.xcconfig`. It can stay empty: messages can then be read but not played. Never commit the copy.
 2. Open `FutureYou.xcodeproj` in Xcode and press Run.
 
 If you change `project.yml`, regenerate the project with `xcodegen generate`.

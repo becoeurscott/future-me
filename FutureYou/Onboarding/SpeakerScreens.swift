@@ -155,10 +155,13 @@ struct VoicePickView: View {
 
     @State private var options: [VoiceOption] = []
     @State private var loading = true
-    @State private var problem: String?
+    /// Why the last sample couldn't be played.
+    private var problem: String? {
+        options.contains { app.player.isCurrent($0.token) } ? app.player.voiceNote : nil
+    }
 
     private var sample: String {
-        ScriptLibrary.sampleLine(speaker: profile.speaker, name: profile.firstName.isEmpty ? "friend" : profile.firstName)
+        ScriptLibrary.sampleLine(speaker: profile.speaker)
     }
 
     var body: some View {
@@ -185,13 +188,6 @@ struct VoicePickView: View {
                 ForEach(Array(options.enumerated()), id: \.element.id) { index, option in
                     row(option)
                         .arrive(Double(min(index, 8)) * 0.8)
-                }
-                if options.first?.isSystem == true {
-                    Text("Preview build: these are the phone's built-in voices. The ElevenLabs voices appear here once a key is added.")
-                        .font(.fy(12))
-                        .foregroundStyle(Theme.inkSoft)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .frame(maxWidth: .infinity, alignment: .leading)
                 }
             }
         } footer: {
@@ -253,27 +249,14 @@ struct VoicePickView: View {
         if !app.api.isPreview {
             // The server makes each voice's hello, so it needs to know who it is for first.
             try? await app.api.saveProfile(profile)
-            do {
-                if let list = try await app.api.readyVoices() {
-                    options = list
-                    return
-                }
-            } catch {
-                problem = ((error as? ServerError)?.plain ?? "The voice list couldn't be loaded.") + " Showing the phone's voices instead."
+            // A server that has not been updated may still list retired voices. They are never shown.
+            let list = (try? await app.api.readyVoices())?.filter { VoiceOption.currentID($0.id) == $0.id } ?? []
+            if !list.isEmpty {
+                options = list
+                return
             }
-            options = VoiceOption.systemVoices
-            return
         }
-        guard let voice = ElevenLabsVoice.configured else {
-            options = VoiceOption.systemVoices
-            return
-        }
-        do {
-            options = try await voice.voices()
-        } catch {
-            problem = ((error as? VoiceError)?.plain ?? "The voice list couldn't be loaded.") + " Showing the phone's voices instead."
-            options = VoiceOption.systemVoices
-        }
+        options = VoiceOption.ready
     }
 }
 

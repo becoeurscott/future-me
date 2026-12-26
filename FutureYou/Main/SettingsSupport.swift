@@ -1,9 +1,12 @@
+import StoreKit
 import SwiftUI
 
 // MARK: - 17 Settings
 
 struct SettingsView: View {
     @Environment(AppState.self) private var app
+    @Environment(Store.self) private var store
+    @Environment(\.openURL) private var openURL
 
     @State private var showGoal = false
     @State private var showVoiceSetup = false
@@ -31,7 +34,7 @@ struct SettingsView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            ScreenHeader(title: "Settings", subtitle: app.displayName) {
+            ScreenHeader(title: "Settings", subtitle: app.displayName.isEmpty ? nil : app.displayName) {
                 Avatar(name: app.displayName)
             } trailing: {
                 HeaderSpacer()
@@ -70,7 +73,7 @@ struct SettingsView: View {
                                 IconDot(icon: "heart.fill", tint: Theme.rose, size: 40)
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text("Messages from \(app.profile.speaker.title)").font(.fy(15, .semibold))
-                                    Text(app.profile.speaker.voiceName.map { "Voice: \($0)" } ?? "Ready-made voice")
+                                    Text(app.profile.speaker.voiceName.map { "Voice: \($0)" } ?? "Voice: \(VoiceOption.ready[0].name)")
                                         .font(.fy(13)).foregroundStyle(Theme.inkSoft)
                                 }
                                 Spacer()
@@ -80,7 +83,7 @@ struct SettingsView: View {
                             row("mic.fill", Theme.green,
                                 app.profile.voiceMode == .own ? "Re-record voice" : "Record my voice",
                                 app.profile.voiceMode == .own ? "Using your voice"
-                                    : (app.profile.speaker.voiceName.map { "Using \($0)" } ?? "Using a standard voice")) {
+                                    : (app.profile.speaker.voiceName.map { "Using \($0)" } ?? "Using \(VoiceOption.ready[0].name)")) {
                                 showVoiceSetup = true
                             }
                         }
@@ -93,12 +96,20 @@ struct SettingsView: View {
                     }
 
                     group("Account", 4) {
-                        row("creditcard.fill", Theme.ink, "Subscription", app.subscription.summary) {
+                        row("creditcard.fill", Theme.ink, "Subscription", store.summary) {
                             showSubscription = true
                         }
                         divider
                         row("hand.raised.fill", Theme.blue, "Privacy", "What we store and who sees it") {
                             showPrivacy = true
+                        }
+                        divider
+                        row("doc.text.fill", Theme.inkSoft, "Terms of use", "The rules for using Morrow me") {
+                            openURL(Links.terms)
+                        }
+                        divider
+                        row("questionmark.circle.fill", Theme.amber, "Help", "Questions and contact") {
+                            openURL(Links.support)
                         }
                         divider
                         row("person.crop.circle.badge.xmark", Theme.rose, "Delete account", "Removes your voice and all data") {
@@ -115,11 +126,8 @@ struct SettingsView: View {
         .sheet(isPresented: $showGoal) { GoalSheet() }
         .sheet(isPresented: $showPrivacy) { PrivacySheet() }
         .fullScreenCover(isPresented: $showVoiceSetup) { VoiceSetupCover() }
-        .alert("Subscription", isPresented: $showSubscription) {
-            Button("OK", role: .cancel) {}
-        } message: {
-            Text("\(app.subscription.summary).\nYou can change or cancel your plan in your Apple account settings.")
-        }
+        // Apple's own sheet for changing or cancelling the plan.
+        .manageSubscriptionsSheet(isPresented: $showSubscription)
         .confirmationDialog("Delete your voice?", isPresented: $confirmDeleteVoice, titleVisibility: .visible) {
             Button("Delete voice", role: .destructive) {
                 working = true
@@ -131,7 +139,7 @@ struct SettingsView: View {
                 }
             }
         } message: {
-            Text("Your voice copy is removed from our voice partner and our records. Messages will use a standard voice until you record again.")
+            Text("Your voice copy is removed from our voice partner and our records. Messages will use \(app.profile.speaker.voiceName ?? VoiceOption.ready[0].name)'s voice until you record again.")
         }
         .confirmationDialog("Delete your account?", isPresented: $confirmDeleteAccount, titleVisibility: .visible) {
             Button("Delete account and all data", role: .destructive) {
@@ -226,8 +234,8 @@ private struct PrivacySheet: View {
     private let items = [
         ("Your voice", "If you record it, your voice is sent to ElevenLabs to create a voice copy. The recording is deleted once the copy works. The copy only ever speaks messages we write."),
         ("Your answers", "Your goal, your reasons and your check-ins are sent to an AI writing service so each message can be written for you."),
-        ("Your purchases", "Apple handles payment. RevenueCat tells us whether your subscription is active."),
-        ("How the app is used", "PostHog shows us which screens people use, so we can fix the confusing ones."),
+        ("Your purchases", "Apple handles payment. We never see your card, and the app asks Apple whether your subscription is active."),
+        ("No tracking", "The app has no ads and no analytics, and nothing is shared for advertising."),
         ("Your control", "Delete your voice or your whole account in Settings at any time. Deleting your account deletes your voice too.")
     ]
 

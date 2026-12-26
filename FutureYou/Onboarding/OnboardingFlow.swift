@@ -1,11 +1,11 @@
 import SwiftUI
 
-/// First-time setup, screens 2 to 12. It ends with the user hearing their first
-/// message before they are asked to pay.
+/// First-time setup, screens 2 to 11. It ends with the user hearing their first
+/// message. The plans come next, shown by RootView until a subscription is active.
 struct OnboardingFlow: View {
     enum Step: String {
         case welcome, speaker, goal, why, schedule, account, consent, talk, describe, voice,
-             building, firstMessage, notifications, paywall
+             building, firstMessage, notifications
     }
 
     @Environment(AppState.self) private var app
@@ -22,11 +22,6 @@ struct OnboardingFlow: View {
             // The old screen fades back; the new one's components arrive one by one (see Motion.swift).
             .transition(.asymmetric(insertion: .opacity, removal: .opacity.combined(with: .scale(scale: 0.97))))
             .onAppear(perform: applyDebugStep)
-    }
-
-    private var paywallHeadline: String {
-        if draft.speaker.isSomeone { return "Hear from \(draft.speaker.title), every day" }
-        return draft.voiceMode == .own ? "Wake up to your own voice, every day" : "Wake up to future you, every day"
     }
 
     @ViewBuilder
@@ -97,10 +92,8 @@ struct OnboardingFlow: View {
                 onNext: { go(.notifications) }
             )
         case .notifications:
-            NotificationsView(profile: draft) { go(.paywall) }
-        case .paywall:
-            PaywallView(headline: paywallHeadline) { plan in
-                app.completeOnboarding(profile: draft, firstMessage: firstMessage, plan: plan)
+            NotificationsView(profile: draft) {
+                app.completeOnboarding(profile: draft, firstMessage: firstMessage)
             }
         }
     }
@@ -124,9 +117,8 @@ struct OnboardingFlow: View {
 
     private func applyDebugStep() {
         #if DEBUG
-        // Jump straight to one setup screen: launch with `-step paywall`.
+        // Jump straight to one setup screen: launch with `-step schedule`.
         if let name = UserDefaults.standard.string(forKey: "step"), let target = Step(rawValue: name), step == .welcome {
-            draft.firstName = "Sam"
             draft.goal = .consistent
             draft.isAdult = true
             if target == .describe || target == .voice { draft.speaker.kind = .someone }
@@ -179,6 +171,7 @@ struct StepScaffold<Content: View, Footer: View>: View {
 
 struct SplashView: View {
     @Environment(AppState.self) private var app
+    @Environment(Store.self) private var store
     @State private var lit = 0
 
     var body: some View {
@@ -192,7 +185,7 @@ struct SplashView: View {
                     .arrive(1, .pop)
             }
 
-            Text("Future You")
+            Text("Morrow me")
                 .font(.fy(38, .medium))
                 .tracking(-1)
                 .padding(.top, 34)
@@ -219,6 +212,8 @@ struct SplashView: View {
         .padding(.horizontal, 32)
         .task {
             withAnimation(.easeInOut(duration: 1.2)) { lit = 36 }
+            // Apple's purchase records are read before the first screen, so a subscriber never sees the plans.
+            await store.refresh()
             await app.start()
         }
     }
@@ -232,6 +227,8 @@ struct WelcomeView: View {
     @State private var page = 0
 
     private static let sample = DailyMessage(situation: .dayOne, script: ScriptLibrary.sample)
+    /// Caleb reading the sample. It ships with the app because nobody is signed in yet on this screen.
+    private static let recording = Bundle.main.url(forResource: "welcome", withExtension: "mp3")
 
     private let cards: [(String, String, String)] = [
         ("01", "A message from future you",
@@ -244,7 +241,7 @@ struct WelcomeView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            ScreenHeader(title: "Future You", subtitle: "A message from you, to you") {
+            ScreenHeader(title: "Morrow me", subtitle: "A message from you, to you") {
                 HeaderSpacer()
             } trailing: {
                 HeaderSpacer()
@@ -252,7 +249,8 @@ struct WelcomeView: View {
 
             Spacer(minLength: 8)
 
-            MessageAura(id: Self.sample.id, text: Self.sample.script, size: 264, hint: "Tap to hear a sample")
+            MessageAura(id: Self.sample.id, text: Self.sample.script, size: 264, hint: "Tap to hear a sample",
+                        recording: Self.recording)
 
             Spacer(minLength: 8)
 
