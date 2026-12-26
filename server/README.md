@@ -27,6 +27,26 @@ The project folder is on an iCloud-synced Desktop, so the libraries live in `nod
 
 Set `NODE_ENV=production`, `SESSION_SECRET` (required), `DATABASE_URL` (Postgres) and the keys. Build with `npm run build`, start with `npm start`. `DEV_LOGIN` is ignored in production.
 
+## Admin dashboard
+
+Set `ADMIN_PASSWORD` (12 characters or more) and open `/admin` on the server, for example `http://localhost:8787/admin`. Without the password there is no dashboard: `/admin` answers 404.
+
+| Screen | What it is for |
+|---|---|
+| Overview | People, subscribers, how many messages are heard, new accounts, each of the last seven days. |
+| People | Find someone by first name. See their streak, setup and subscription. Give a streak restore or delete the account. |
+| Messages | How messages were made and how they landed: heard, rated, which approach works, how often the built-in scripts stepped in. |
+| Subscriptions | Who pays, what ends soon, updates received from RevenueCat, streak restores. |
+| Voices | Which of the ten voices people pick, voice copies and saved audio. |
+| Setup questions | What the app asks and how many people answer each question. |
+| System | Which keys are set, the switches, what is stored. |
+
+It shows numbers and settings, and first names so a person can be found. It never shows what people wrote or what their messages say: no message text, daily answers, setup answers or voice transcripts. Keep it that way when adding to `src/admin.ts`.
+
+The page is three files in `admin/` (no build step), served by `src/admin.ts`. When you deploy, ship the `admin/` folder next to `dist/`. It loads its font from Google Fonts. Signing in sets a cookie that lasts 12 hours; eight wrong passwords from one address mean a ten-minute wait. `SESSION_SECRET` signs that cookie too, so set it in production.
+
+`npm run admin:demo` opens the dashboard on `http://localhost:8788/admin` with made-up people, kept in memory, to look around without touching real data.
+
 ## Endpoints
 
 All but the health, questions, sign-in and webhook routes need `Authorization: Bearer <session token>`.

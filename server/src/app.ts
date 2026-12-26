@@ -6,6 +6,7 @@ import { learn, type Behaviour } from "./behaviour.ts";
 import { issueSession, readSession, verifyAppleToken } from "./auth.ts";
 import { config } from "./config.ts";
 import { addDays, localDay, localMinutes, lostStreak, messageMinutes, streak, trainingStreak, weekdayIndex } from "./day.ts";
+import { registerAdmin } from "./admin.ts";
 import type { DB } from "./db.ts";
 import { lessonsFor } from "./lessons.ts";
 import { answersWithoutFaith, catalogueFile, findQuestion } from "./questions.ts";
@@ -207,6 +208,27 @@ export async function buildApp(db: DB, options: { logger?: boolean; now?: () => 
     const bytes = await speak(text, situation, voiceId);
     await db.query("insert into audio (key, user_id, bytes) values ($1, $2, $3) on conflict (key) do nothing", [key, userId, bytes]);
     return bytes;
+  }
+
+  /** Deletes the voice copy and everything stored for the person, and cancels the app's Sign in with Apple access. */
+  async function deleteAccount(userId: string): Promise<"deleted" | "voice_removal_failed"> {
+    const rows = await db.query<{ voice_id: string | null }>("select voice_id from voices where user_id = $1", [userId]);
+    if (rows[0]?.voice_id && voiceConfigured()) {
+      // If the voice copy can't be removed from the voice service, nothing is deleted here either,
+      // so the request can be tried again and no copy is left behind unreachable.
+      const removed = await removeVoice(rows[0].voice_id).then(() => true, () => false);
+      if (!removed) return "voice_removal_failed";
+    }
+    const apple = await db.query<{ apple_refresh_token: string | null }>("select apple_refresh_token from users where id = $1", [userId]);
+    if (apple[0]?.apple_refresh_token && appleRevocationConfigured()) {
+      // If Apple can't be reached the account is still deleted: the person asked for their data to go.
+      await revokeAppleToken(apple[0].apple_refresh_token).catch((error: unknown) =>
+        app.log.warn(`Apple access was not cancelled: ${error instanceof Error ? error.message : "unknown"}`),
+      );
+    }
+    // Everything else belongs to the user row and goes with it.
+    await db.query("delete from users where id = $1", [userId]);
+    return "deleted";
   }
 
   // MARK: Open routes
@@ -754,23 +776,13 @@ export async function buildApp(db: DB, options: { logger?: boolean; now?: () => 
     });
 
     api.delete("/account", async (request, reply) => {
-      const rows = await db.query<{ voice_id: string | null }>("select voice_id from voices where user_id = $1", [request.userId]);
-      if (rows[0]?.voice_id && voiceConfigured()) {
-        const removed = await removeVoice(rows[0].voice_id).then(() => true, () => false);
-        if (!removed) return fail(reply, 502, "voice_removal_failed");
-      }
-      const apple = await db.query<{ apple_refresh_token: string | null }>("select apple_refresh_token from users where id = $1", [request.userId]);
-      if (apple[0]?.apple_refresh_token && appleRevocationConfigured()) {
-        // If Apple can't be reached the account is still deleted: the person asked for their data to go.
-        await revokeAppleToken(apple[0].apple_refresh_token).catch((error: unknown) =>
-          app.log.warn(`Apple access was not cancelled: ${error instanceof Error ? error.message : "unknown"}`),
-        );
-      }
-      // Everything else belongs to the user row and goes with it.
-      await db.query("delete from users where id = $1", [request.userId]);
+      if ((await deleteAccount(request.userId)) === "voice_removal_failed") return fail(reply, 502, "voice_removal_failed");
       return { ok: true };
     });
   });
+
+  // The admin dashboard, at /admin. Not there at all unless ADMIN_PASSWORD is set.
+  await registerAdmin(app, { db, now, deleteAccount });
 
   return app;
 }

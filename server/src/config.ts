@@ -27,6 +27,10 @@ export const config = {
   devLogin: env.DEV_LOGIN === "1" && !production,
   requireSubscription: env.REQUIRE_SUBSCRIPTION === "1",
   revenueCatSecret: env.REVENUECAT_WEBHOOK_SECRET || undefined,
+  production,
+  // The admin dashboard at /admin. Off unless a password of at least 12 characters is set.
+  adminPassword: env.ADMIN_PASSWORD && env.ADMIN_PASSWORD.length >= 12 ? env.ADMIN_PASSWORD : undefined,
+  adminPasswordTooShort: Boolean(env.ADMIN_PASSWORD && env.ADMIN_PASSWORD.length < 12),
   writer: {
     enabled: Boolean(env.ANTHROPIC_API_KEY || env.ANTHROPIC_AUTH_TOKEN),
     model: env.WRITER_MODEL || "claude-opus-5-6",

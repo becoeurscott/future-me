@@ -1,0 +1,11 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "admin-demo",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": ["--prefix", "server", "run", "admin:demo"],
+      "port": 8788
+    }
+  ]
+}

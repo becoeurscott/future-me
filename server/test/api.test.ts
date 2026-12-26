@@ -6,6 +6,7 @@ import type { FastifyInstance } from "fastify";
 // Tests run with no Claude or ElevenLabs key: messages come from the built-in scripts and there is no audio.
 process.env.DEV_LOGIN = "1";
 process.env.REVENUECAT_WEBHOOK_SECRET = "test-webhook-secret";
+delete process.env.ADMIN_PASSWORD;
 delete process.env.ANTHROPIC_API_KEY;
 delete process.env.ANTHROPIC_AUTH_TOKEN;
 delete process.env.ELEVENLABS_API_KEY;
@@ -58,6 +59,11 @@ async function signIn(deviceId = randomUUID()) {
     app.inject({ method, url, payload: payload as never, headers: { authorization: `Bearer ${token}` } });
   return { userId, call };
 }
+
+test("the admin dashboard is not there without a password", async () => {
+  assert.equal((await app.inject({ method: "GET", url: "/admin" })).statusCode, 404);
+  assert.equal((await app.inject({ method: "POST", url: "/admin/api/login", payload: { password: "anything-at-all" } })).statusCode, 404);
+});
 
 test("routes need a session", async () => {
   assert.equal((await app.inject({ method: "GET", url: "/profile" })).statusCode, 401);
