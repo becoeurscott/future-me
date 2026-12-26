@@ -1,5 +1,5 @@
 {
-  "version": 1,
+  "version": 2,
   "questions": [
     {
       "id": "priorities",
@@ -886,8 +886,19 @@
       "kind": "text",
       "label": "Why it matters",
       "title": "Why does this matter to you?",
+      "detail": "Give me three reasons, the one that matters most first. I'll bring you back to them on the hard days.",
       "placeholder": "I want to...",
-      "detail": "This is what I'll remind you of on the hard days."
+      "list": {
+        "show": 3,
+        "need": 3,
+        "max": 5,
+        "hints": [
+          "The reason that matters most",
+          "Your second reason",
+          "Your third reason",
+          "One more reason"
+        ]
+      }
     },
     {
       "id": "stopped",
@@ -904,7 +915,18 @@
       "title": "A year from now, what would make you proud?",
       "placeholder": "I'd be proud if...",
       "optional": true,
-      "detail": "It doesn't have to be big."
+      "detail": "List three things, the biggest first. They don't have to be big for anyone else.",
+      "list": {
+        "show": 3,
+        "need": 1,
+        "max": 5,
+        "hints": [
+          "What would make you proudest",
+          "The second thing",
+          "The third thing",
+          "One more thing"
+        ]
+      }
     },
     {
       "id": "need",
@@ -950,7 +972,7 @@
       "id": "companion",
       "kind": "choice",
       "label": "Who the messages feel like",
-      "title": "Who should I feel like?",
+      "title": "When they speak to you, who should they feel like?",
       "options": [
         {
           "id": "friend",
@@ -981,7 +1003,7 @@
         {
           "question": "speaker",
           "any": [
-            "futureMe"
+            "someone"
           ]
         }
       ],

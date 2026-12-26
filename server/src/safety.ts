@@ -1,6 +1,6 @@
 const phrases = [
   "kill myself", "suicide", "suicidal", "self-harm", "self harm", "hurt myself", "harm myself",
-  "end my life", "want to die", "not eating", "stop eating", "stopped eating", "starve",
+  "end my life", "want to die", "wanted to die", "not eating", "stop eating", "stopped eating", "starve",
   "starving myself", "purge", "purging", "make myself sick", "don't deserve to eat",
 ];
 

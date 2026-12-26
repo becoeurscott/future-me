@@ -1,15 +1,15 @@
-// Turns reel transcripts into ideas the message writer may borrow.
+// Learns from reels: what they say, how much people liked them, and what people wrote underneath.
 //
 //   npm run ideas -- ../reels/transcripts.json
 //
-// Each transcript is reduced to one idea in our own words. The transcript itself is never stored,
-// so no creator's wording can end up in a message. Needs a Claude key.
+// Each reel becomes one lesson in our own words, saved in src/lessons.json, which ships with the server.
+// The creator's words, the comments and all names stay on this computer. Needs a Claude key.
 
-import { randomUUID } from "node:crypto";
-import { readFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { readFileSync, writeFileSync } from "node:fs";
 import { config } from "./config.ts";
-import { openDatabase } from "./db.ts";
-import { distillIdea } from "./writer.ts";
+import { allLessons, type Lesson } from "./lessons.ts";
+import { learnFromReel, type Reel } from "./writer.ts";
 
 const file = process.argv[2];
 if (!file) {
@@ -17,25 +17,34 @@ if (!file) {
   process.exit(1);
 }
 if (!config.writer.enabled) {
-  console.error("No Claude key is set (ANTHROPIC_API_KEY), so the transcripts can't be turned into ideas.");
+  console.error("No Claude key is set (ANTHROPIC_API_KEY), so nothing can be learned from the reels.");
   process.exit(1);
 }
 
-const transcripts = JSON.parse(readFileSync(file, "utf8")) as { file: string; text: string }[];
-const db = await openDatabase(config.databaseUrl, config.databaseUrl ? undefined : "./.data.nosync");
-const known = new Set((await db.query<{ source: string }>("select source from ideas")).map((row) => row.source));
+const reels = JSON.parse(readFileSync(file, "utf8")) as Reel[];
+const lessons = new Map<string, Lesson>(allLessons.map((lesson) => [lesson.id, lesson]));
+const target = new URL("./lessons.json", import.meta.url);
 
-let added = 0;
-for (const transcript of transcripts) {
-  if (known.has(transcript.file)) continue;
-  const idea = await distillIdea(transcript.text);
-  if (!idea) {
-    console.log(`${transcript.file}: no usable idea`);
-    continue;
+let learned = 0;
+for (const reel of reels) {
+  const id = createHash("sha256").update(reel.file).digest("hex").slice(0, 10);
+  const known = lessons.get(id);
+  // Studied again only when comments were added since.
+  if (known && known.commentsRead >= Math.min(reel.comments?.length ?? 0, 300)) continue;
+  try {
+    const lesson = await learnFromReel(reel);
+    if (!lesson) {
+      console.log(`${reel.file}: nothing to use`);
+      continue;
+    }
+    lessons.set(id, { id, ...lesson });
+    // Saved one by one, so stopping halfway loses nothing.
+    writeFileSync(target, `${JSON.stringify({ lessons: [...lessons.values()] }, null, 2)}\n`);
+    learned += 1;
+    console.log(`${reel.file}: ${lesson.idea}${lesson.commentsRead ? ` (${lesson.commentsRead} comments read)` : ""}`);
+  } catch (error) {
+    console.error(`${reel.file}: failed (${error instanceof Error ? error.message : "unknown error"})`);
+    process.exitCode = 1;
   }
-  await db.query("insert into ideas (id, source, idea) values ($1, $2, $3)", [randomUUID(), transcript.file, idea]);
-  added += 1;
-  console.log(`${transcript.file}: ${idea}`);
 }
-console.log(`${added} new ideas, ${known.size + added} in total`);
-await db.close();
+console.log(`${learned} learned, ${lessons.size} lessons in total`);

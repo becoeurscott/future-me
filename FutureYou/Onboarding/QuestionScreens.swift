@@ -124,6 +124,110 @@ struct WritingCard: View {
     }
 }
 
+/// Answers in order of importance: a few numbered lines, and more when wanted.
+struct RankedFields: View {
+    private struct Line: Identifiable, Equatable {
+        let id = UUID()
+        var text = ""
+        var isEmpty: Bool { text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+    }
+
+    let list: Question.Ranked
+    @Binding var text: String
+
+    @State private var lines: [Line]
+    @FocusState private var focused: UUID?
+
+    init(list: Question.Ranked, text: Binding<String>) {
+        self.list = list
+        _text = text
+        var lines = Answer(text: text.wrappedValue).lines.map { Line(text: $0) }
+        while lines.count < list.show { lines.append(Line()) }
+        _lines = State(initialValue: lines)
+    }
+
+    var body: some View {
+        VStack(spacing: 10) {
+            ForEach(Array(lines.enumerated()), id: \.element.id) { index, line in
+                row(index, line)
+                    .arrive(3 + Double(min(index, 3)) * 0.5, .slide)
+            }
+            if lines.count < list.max {
+                PillButton(title: "Add another", icon: "plus", kind: .light) {
+                    let line = Line()
+                    withAnimation(Motion.arrive) { lines.append(line) }
+                    focused = line.id
+                }
+                .padding(.top, 6)
+                .arrive(5, .fade)
+            }
+        }
+        .onChange(of: lines) { _, now in
+            text = now.filter { !$0.isEmpty }.map { $0.text.trimmingCharacters(in: .whitespacesAndNewlines) }.joined(separator: "\n")
+        }
+    }
+
+    private func row(_ index: Int, _ line: Line) -> some View {
+        let hint = list.hints.isEmpty ? "" : list.hints[min(index, list.hints.count - 1)]
+        return HStack(spacing: 12) {
+            Text("\(index + 1)")
+                .font(.fy(14, .bold))
+                .foregroundStyle(line.isEmpty ? Theme.inkSoft : .white)
+                .frame(width: 30, height: 30)
+                .background(line.isEmpty ? Theme.surface : Theme.ink, in: Circle())
+                .accessibilityHidden(true)
+            TextField(hint, text: words(of: line.id), axis: .vertical)
+                .font(.fy(16))
+                .lineLimit(1...4)
+                .submitLabel(index + 1 < lines.count ? .next : .done)
+                .focused($focused, equals: line.id)
+                .accessibilityLabel("Number \(index + 1). \(hint)")
+            if index > 0, !line.isEmpty {
+                Button {
+                    withAnimation(Motion.arrive) { lines.swapAt(index, index - 1) }
+                } label: {
+                    Image(systemName: "arrow.up").font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.inkSoft)
+                        .frame(width: 44, height: 44)
+                }
+                .buttonStyle(PressStyle())
+                .accessibilityLabel("Move up: \(line.text)")
+            }
+        }
+        .padding(.leading, 14).padding(.trailing, index > 0 && !line.isEmpty ? 4 : 18).padding(.vertical, 10)
+        .frame(maxWidth: .infinity, minHeight: 64)
+        .background(Theme.card, in: RoundedRectangle(cornerRadius: 28, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 28, style: .continuous)
+            .strokeBorder(Theme.ink, lineWidth: 1.5)
+            .opacity(focused == line.id ? 1 : 0))
+        .compositingGroup()
+        .shadow(color: .black.opacity(0.05), radius: 12, y: 5)
+        .animation(Motion.select, value: focused)
+        .contentShape(Rectangle())
+        .onTapGesture { focused = line.id }
+    }
+
+    /// Return moves to the next line instead of breaking this one.
+    private func words(of id: UUID) -> Binding<String> {
+        Binding {
+            lines.first { $0.id == id }?.text ?? ""
+        } set: { typed in
+            guard let index = lines.firstIndex(where: { $0.id == id }) else { return }
+            let before = lines[index].text
+            let now = typed.replacingOccurrences(of: "\n", with: before.isEmpty ? "" : " ")
+            // Return adds only the line break.
+            if typed.contains("\n"), typed.replacingOccurrences(of: "\n", with: "") == before {
+                focused = index + 1 < lines.count ? lines[index + 1].id : nil
+                // Set again so the field drops the line break.
+                lines[index].text = before
+                return
+            }
+            // An older, longer answer can still be shortened. It just can't grow.
+            let limit = max(Question.Ranked.lineLimit, before.count)
+            lines[index].text = now.count > limit ? String(now.prefix(limit)) : now
+        }
+    }
+}
+
 // MARK: - One question
 
 /// The answers to one question: cards, a place to type, or both. Used in setup and in Settings.
@@ -147,7 +251,9 @@ struct QuestionFields: View {
                     .arrive(2 + Double(index) * 0.5, .slide)
             }
 
-            if question.kind == .text {
+            if let list = question.list {
+                RankedFields(list: list, text: $answer.text).id(question.id)
+            } else if question.kind == .text {
                 WritingCard(placeholder: question.placeholder ?? "", text: $answer.text, lines: 5...10)
                     .arrive(3)
             } else if question.other {
@@ -201,7 +307,7 @@ struct QuestionView: View {
                 PillButton(title: "Continue", icon: "arrow.right") {
                     if SafetyFilter.needsSupport(answer.text) { showSupport = true } else { onNext() }
                 }
-                .disabled(answer.isEmpty)
+                .disabled(!question.isAnswered(by: answer))
             }
         }
         .fullScreenCover(isPresented: $showSupport) { SupportView() }
@@ -448,7 +554,7 @@ struct EditSheet: View {
         switch editing {
         case .goal: draft.hasGoal
         case .schedule: !draft.trainingDays.isEmpty
-        case .question(let question): question.optional || !draft[answer: question.id].isEmpty
+        case .question(let question): (question.optional && draft[answer: question.id].isEmpty) || question.isAnswered(by: draft[answer: question.id])
         }
     }
 

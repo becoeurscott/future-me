@@ -35,9 +35,11 @@ enum ScriptLibrary {
 
     /// The day-one message.
     static func first(for profile: Profile) -> String {
-        let reason = profile.why.trimmingCharacters(in: .whitespacesAndNewlines).trimmingCharacters(in: CharacterSet(charactersIn: ".!?"))
+        // The first reason is the one that matters most to them.
+        let reasons = Answer(text: profile.why).lines
+        let reason = (reasons.first ?? "").trimmingCharacters(in: CharacterSet(charactersIn: ".!?"))
         let why = reason.isEmpty ? "You know why it matters, even if it's hard to put into words."
-                                 : "You told me why it matters. You said: \(reason)."
+                                 : "You told me why it matters. \(reasons.count > 1 ? "First of all, you" : "You") said: \(reason)."
         var parts = [
             opener(profile) + (profile.speaker.isSomeone ? " I'm glad you asked me to be here for this." : ""),
             "\(profile.goalSaid) \(why) You don't need a perfect week. You need today, and then the next one. Some days will be easy and some won't, and both kinds count. I'll be here for each of them."
@@ -60,7 +62,9 @@ enum ScriptLibrary {
     }
 
     private static func opener(_ profile: Profile) -> String {
-        "\(hey(profile.firstName)). \(profile.speaker.isSomeone ? "It's \(profile.speaker.title)." : "It's you, a year from now.")"
+        guard profile.speaker.isSomeone else { return "\(hey(profile.firstName)). It's you, a year from now." }
+        let own = profile.speaker.callsYou.trimmingCharacters(in: .whitespacesAndNewlines)
+        return "\(hey(own.isEmpty ? profile.firstName : own)). It's \(profile.speaker.title)."
     }
 
     private static func fill(_ text: String, for profile: Profile) -> String {

@@ -40,10 +40,17 @@ export const profileSchema = z.object({
       kind: z.enum(["futureMe", "someone"]).default("futureMe"),
       name: z.string().trim().max(40).default(""),
       personality: z.string().trim().max(1200).default(""),
+      /** Who they are to the listener, for example "Girlfriend". */
+      relation: z.string().trim().max(40).default(""),
+      /** What they call the listener, for example "babe". */
+      callsYou: z.string().trim().max(40).default(""),
+      sayings: z.string().trim().max(400).default(""),
+      /** The one shared moment a message may mention. */
+      memory: z.string().trim().max(400).default(""),
       voiceId: z.string().max(80).nullish(),
       voiceName: z.string().max(80).nullish(),
     })
-    .default({ kind: "futureMe", name: "", personality: "" }),
+    .default({ kind: "futureMe", name: "", personality: "", relation: "", callsYou: "", sayings: "", memory: "" }),
 });
 
 export type Profile = z.infer<typeof profileSchema>;
@@ -53,8 +60,9 @@ export function speakerTitle(profile: Profile): string {
   return profile.speaker.name || "Someone who believes in you";
 }
 
-/** "Hey Ana", or only "Hey" when no name was given. A name is never made up. */
+/** "Hey Ana", or only "Hey" when no name was given. A name is never made up. Someone they love uses their own word for them. */
 export function greeting(profile: Profile): string {
+  if (profile.speaker.kind === "someone" && profile.speaker.callsYou) return `Hey ${profile.speaker.callsYou}`;
   return profile.firstName ? `Hey ${profile.firstName}` : "Hey";
 }
 
@@ -84,6 +92,7 @@ export function faithOf(profile: Profile): { use: "off" | "light" | "scripture";
 export function typedText(profile: Profile): string {
   return [
     profile.goalText, profile.why, profile.stoppedBefore, profile.speaker.personality,
+    profile.speaker.relation, profile.speaker.callsYou, profile.speaker.sayings, profile.speaker.memory,
     ...Object.values(profile.answers).map((answer) => answer.text),
     ...profile.followUps.map((item) => item.answer),
   ].join("\n");

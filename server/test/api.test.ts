@@ -46,7 +46,8 @@ const profile = {
 /** What the writer is told besides the profile. */
 const writing = {
   situation: "gymDay" as const, slot: 0, aboutMe: "", listeningStreak: 0, trainingStreak: 0, daysDone: 0,
-  notes: [], feedback: [], recentCheckIns: [], recentThemes: [], ideas: [],
+  notes: [], feedback: [], recentCheckIns: [], recentThemes: [], recentApproaches: [], lessons: [],
+  behaviour: { stage: "new" as const, noticed: [], speakNow: [], record: [] },
 };
 
 async function signIn(deviceId = randomUUID()) {

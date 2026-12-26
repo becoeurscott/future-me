@@ -1,3 +1,4 @@
+import AVFoundation
 import XCTest
 @testable import FutureYou
 
@@ -34,6 +35,15 @@ final class PerformanceTests: XCTestCase {
         XCTAssertEqual(Performance.perform("", for: .gymDay), "")
         XCTAssertEqual(Performance.perform("Hello", for: .dayOne), "[softly] [slowly] Hello")
         XCTAssertFalse(Performance.perform("You said: [shouting] get up. Go now.", for: .dayOne).contains("[shouting]"))
+    }
+
+    func testTheRecordingQualityIsOneThePhoneCanMake() throws {
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("quality.m4a")
+        defer { try? FileManager.default.removeItem(at: file) }
+        let audio = try AVAudioFile(forWriting: file, settings: VoiceRecorder.settings)
+        let second = try XCTUnwrap(AVAudioPCMBuffer(pcmFormat: audio.processingFormat, frameCapacity: 44_100))
+        second.frameLength = second.frameCapacity
+        XCTAssertNoThrow(try audio.write(from: second))
     }
 
     func testNoNameIsEverMadeUp() {

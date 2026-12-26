@@ -265,7 +265,7 @@ struct OnboardingFlow: View {
         draft[answer: "priorities"] = Answer(choices: (flags.string(forKey: "areas") ?? "work").split(separator: ",").map(String.init))
         draft.goal = flags.string(forKey: "goal") ?? "project"
         draft.firstName = "Sam"
-        draft.why = "I want my evenings back"
+        draft.why = "I want my evenings back\nI want to show my kids it can be done\nI want to stop asking for permission"
         draft.isAdult = true
         if name == "describe" || name == "voice" { draft.speaker = Speaker(kind: .someone, name: "Dad") }
         let late: [Step] = [.consent, .talk, .voice, .building, .firstMessage, .notifications]

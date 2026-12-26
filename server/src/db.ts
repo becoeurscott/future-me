@@ -95,11 +95,9 @@ create table if not exists usage (
   count integer not null,
   primary key (user_id, day, kind)
 );
-create table if not exists ideas (
-  id uuid primary key,
-  source text not null,
-  idea text not null
-);
+alter table messages add column if not exists approach text;
+alter table messages add column if not exists lesson text;
+alter table users add column if not exists noticed_after text;
 `;
 
 /**

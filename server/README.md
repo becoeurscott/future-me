@@ -41,7 +41,9 @@ All but the health, questions, sign-in and webhook routes need `Authorization: B
 | `GET /profile`, `PUT /profile` | The profile: name, goal, reasons, setup answers, schedule, time zone, who speaks, voice. |
 | `POST /onboarding/follow-up` | Up to two questions back about something the user wrote. Empty without a Claude key. Six a day. |
 | `POST /notes` | An answer to "How are you really doing?". Rewrites today's message if it hasn't been heard, once a day. |
-| `GET /notes`, `PUT /notes/:id`, `DELETE /notes/:id` | What is remembered: past answers, and what was said in the recording. |
+| `GET /notes`, `PUT /notes/:id`, `DELETE /notes/:id` | What is remembered: past answers, what was said in the recording, and what their days have shown. |
+| `DELETE /noticed` | Starts over with what their days have shown. History stays. |
+| `POST /messages/today/again` | After choosing who speaks: today's waiting message is taken back and written again. |
 | `DELETE /voice/transcript` | Forgets what was said in the recording. Keeps the voice. |
 | `POST /voice/consent` | Records consent to copy the user's voice. Adults only. |
 | `POST /voice/samples` | The live recording (raw audio body). Written down if a voice key is set. |
@@ -64,9 +66,26 @@ All but the health, questions, sign-in and webhook routes need `Authorization: B
 | `POST /devices` | Saves a push token. |
 | `DELETE /account` | Deletes the voice copy and everything stored for the user, and cancels the app's Sign in with Apple access. |
 
-## Ideas from reels
+## How a message is made
 
-`npm run ideas -- ../reels/transcripts.json` turns each transcript into one idea in our own words and stores only the idea. The writer may borrow an idea, never the wording. Needs a Claude key.
+Before every message (`createMessage` in `src/app.ts`, `writeMessage` in `src/writer.ts`):
+
+1. **Read the person.** Their setup answers, who speaks, recent notes, check-ins and feedback.
+2. **Learn from their days.** `src/behaviour.ts` counts what the whole journey shows (days kept, comebacks, usual obstacle, hard weekdays, moods, which kinds of message helped) and turns it into how to speak now. Nothing is stored; the person can read it and have it forgotten.
+3. **Add what people love.** `src/lessons.ts` picks the reel lessons about this person's part of life, best loved first, leaving out ones used lately.
+4. **Plan and write.** Claude decides what today calls for, picks an approach, then writes.
+5. **Check.** A second Claude call looks for invented facts, pressure, promises and broken wishes. A message that fails is written once more and checked again. If that fails too, a built-in script is used.
+
+All steps together get 80 seconds. The approach and lesson are kept with the message, so the next one can learn from it.
+
+## Learning from reels
+
+1. Save reels in `reels/inbox/`. Next to `morning.mp4`, a `morning.txt` can hold likes, the caption and comments pasted from Instagram (the format is at the top of `reels/transcribe.mjs`).
+2. `node reels/transcribe.mjs` writes down what is said, on this computer.
+3. In `server/`: `npm run ideas -- ../reels/transcripts.json` turns each reel and its comments into one lesson in our own words, in `src/lessons.json`. Needs a Claude key.
+4. Commit `lessons.json` and deploy.
+
+The creators' words, the comments and all names stay on this computer. Instagram's API gives comment text only for reels on an account you own or collaborate on; for other creators it gives counts, so their comments are pasted by hand.
 
 ## Not built yet
 

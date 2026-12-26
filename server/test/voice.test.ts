@@ -123,6 +123,27 @@ test("with no voice chosen, Caleb speaks slowly and the script stays clean", asy
   assert.doesNotMatch(message.script, /\[|\.\.\./, "cues never show in the text people read");
 });
 
+test("someone's own voice stays close to them, and nobody else ever speaks in its place", async () => {
+  const call = await signIn();
+  await call("PUT", "/profile", { ...profile(), voiceMode: "own" });
+  const { message } = (await call("POST", "/messages/first")).json();
+  const before = spoken.length;
+  const missing = await call("GET", `/messages/${message.id}/audio`);
+  assert.equal(missing.statusCode, 502);
+  assert.match(missing.json().problem, /Record it again/);
+  assert.equal(spoken.length, before, "no other voice was used");
+
+  const [person] = await db.query<{ user_id: string }>("select user_id from messages where id = $1", [message.id]);
+  await db.query("insert into voices (user_id, voice_id) values ($1, 'myOwnCopy')", [person!.user_id]);
+  assert.equal((await call("GET", `/messages/${message.id}/audio`)).statusCode, 200);
+  const sent = spoken.at(-1)!;
+  assert.equal(sent.voiceId, "myOwnCopy");
+  assert.equal(sent.body.voice_settings.similarity_boost, 0.95);
+  assert.doesNotMatch(sent.body.text, / voice\]/, "it is not told to act like another voice");
+  assert.match(sent.body.text, /\[slowly\]/);
+  assert.equal(words(sent.body.text), words(message.script));
+});
+
 test("when the voice service refuses, the reason comes through", async () => {
   const call = await signIn();
   // A speaker no other test uses, so no saved audio can answer instead.

@@ -11,6 +11,9 @@ struct SettingsView: View {
     @State private var editing: ProfileRows.Editing?
     @State private var showMemory = false
     @State private var showVoiceSetup = false
+    @State private var showSpeaker = false
+    /// Said once after someone else was chosen.
+    @State private var speakerNews: String?
     @State private var showPrivacy = false
     @State private var showSubscription = false
     @State private var confirmDeleteVoice = false
@@ -24,6 +27,11 @@ struct SettingsView: View {
             get: { app.profile.messageTime },
             set: { newValue in app.update { $0.messageTime = newValue } }
         )
+    }
+
+    private var speakerLine: String {
+        let speaker = app.profile.speaker
+        return speaker.isSomeone ? "\(speaker.title), in \(speaker.voiceName ?? VoiceOption.ready[0].name)'s voice" : "Future you"
     }
 
     private var perDay: Binding<Int> {
@@ -77,18 +85,9 @@ struct SettingsView: View {
                     }
 
                     group("Voice", 2.5) {
-                        if app.profile.speaker.isSomeone {
-                            HStack(spacing: 14) {
-                                IconDot(icon: "heart.fill", tint: Theme.rose, size: 40)
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text("Messages from \(app.profile.speaker.title)").font(.fy(15, .semibold))
-                                    Text(app.profile.speaker.voiceName.map { "Voice: \($0)" } ?? "Voice: \(VoiceOption.ready[0].name)")
-                                        .font(.fy(13)).foregroundStyle(Theme.inkSoft)
-                                }
-                                Spacer()
-                            }
-                            .frame(minHeight: 48)
-                        } else {
+                        row("heart.fill", Theme.rose, "Who speaks to you", speakerLine) { showSpeaker = true }
+                        if !app.profile.speaker.isSomeone {
+                            divider
                             row("mic.fill", Theme.green,
                                 app.profile.voiceMode == .own ? "Re-record voice" : "Record my voice",
                                 app.profile.voiceMode == .own ? "Using your voice"
@@ -96,7 +95,7 @@ struct SettingsView: View {
                                 showVoiceSetup = true
                             }
                         }
-                        if app.profile.voiceMode == .own {
+                        if app.profile.hasOwnVoice {
                             divider
                             row("trash.fill", Theme.rose, "Delete voice", "Removes your voice copy") {
                                 confirmDeleteVoice = true
@@ -138,6 +137,22 @@ struct SettingsView: View {
         .sheet(isPresented: $showMemory) { MemorySheet() }
         .sheet(isPresented: $showPrivacy) { PrivacySheet() }
         .fullScreenCover(isPresented: $showVoiceSetup) { VoiceSetupCover() }
+        .fullScreenCover(isPresented: $showSpeaker) {
+            ChangeSpeakerView(profile: app.profile) { speaker in
+                Task {
+                    working = true
+                    let today = await app.changeSpeaker(to: speaker)
+                    working = false
+                    let who = speaker.isSomeone ? speaker.title : "Future you"
+                    speakerNews = today ? "\(who) has written today's message again. It's waiting on Home." : "\(who) speaks from your next message."
+                }
+            }
+        }
+        .alert("Saved", isPresented: Binding(get: { speakerNews != nil }, set: { if !$0 { speakerNews = nil } })) {
+            Button("OK") {}
+        } message: {
+            Text(speakerNews ?? "")
+        }
         // Apple's own sheet for changing or cancelling the plan.
         .manageSubscriptionsSheet(isPresented: $showSubscription)
         .confirmationDialog("Delete your voice?", isPresented: $confirmDeleteVoice, titleVisibility: .visible) {
@@ -214,7 +229,9 @@ private struct PrivacySheet: View {
 
     private let items = [
         ("Your voice", "If you record it, your voice is sent to ElevenLabs to create a voice copy. The recording is deleted once the copy works. The copy only ever speaks messages we write."),
-        ("Your answers", "What you tell us in setup, how you say you're doing each day, your check-ins and what you think of your messages are kept on our server. They are sent to an AI writing service so each message can be written for you."),
+        ("Your answers", "What you tell us in setup, how you say you're doing each day, your check-ins, when you listen and what you think of your messages are kept on our server. They are sent to an AI writing service so each message can be written for you and checked before you hear it."),
+        ("What your days show", "From your check-ins, moods, listening and feedback we work out what helps you, so the way we talk can change with you. You can read it in Settings and have it forgotten."),
+        ("People you love", "If you choose someone to hear from, what you write about them is only used for your messages. Their real voice is never copied."),
         ("Your faith and other private things", "We only know them if you tell us, and every such question can be skipped. We never guess them, and nothing about faith is used unless you say yes to it."),
         ("Your purchases", "Apple handles payment. We never see your card, and the app asks Apple whether your subscription is active."),
         ("No tracking", "The app has no ads and no analytics, and nothing is shared for advertising."),

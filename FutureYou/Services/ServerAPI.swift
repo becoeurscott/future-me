@@ -199,7 +199,11 @@ final class ServerAPI: FutureYouAPI, RemoteAudio {
         var speaker: [String: Any] = [
             "kind": profile.speaker.kind.rawValue,
             "name": String(profile.speaker.name.prefix(40)),
-            "personality": String(profile.speaker.personality.prefix(1200))
+            "personality": String(profile.speaker.personality.prefix(1200)),
+            "relation": String(profile.speaker.relation.prefix(40)),
+            "callsYou": String(profile.speaker.callsYou.prefix(40)),
+            "sayings": String(profile.speaker.sayings.prefix(400)),
+            "memory": String(profile.speaker.memory.prefix(400))
         ]
         if let id = profile.speaker.voiceID {
             speaker["voiceId"] = id
@@ -268,9 +272,19 @@ final class ServerAPI: FutureYouAPI, RemoteAudio {
         return (note, (body["replaced"] as? String).flatMap(UUID.init))
     }
 
-    func remembered() async throws -> (notes: [DailyNote], recording: String) {
+    func remembered() async throws -> Remembered {
         let body = Self.object(try await send("GET", "/notes"))
-        return ((body["notes"] as? [Any] ?? []).compactMap(Self.note), body["recording"] as? String ?? "")
+        return Remembered(notes: (body["notes"] as? [Any] ?? []).compactMap(Self.note),
+                          recording: body["recording"] as? String ?? "", noticed: body["noticed"] as? [String] ?? [])
+    }
+
+    func forgetNoticed() async throws {
+        _ = try await send("DELETE", "/noticed")
+    }
+
+    func writeWaitingMessageAgain() async throws -> UUID? {
+        let body = Self.object(try await send("POST", "/messages/today/again"))
+        return (body["replaced"] as? String).flatMap(UUID.init)
     }
 
     func forgetRecording() async throws {

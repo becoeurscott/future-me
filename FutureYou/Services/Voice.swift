@@ -110,14 +110,18 @@ struct ElevenLabsVoice {
 
     private func speech(text: String, situation: Situation, voice: String, config: VoiceConfig) async throws -> URL {
         // Models that take cues get the slow, heartfelt delivery written in.
-        let spoken = config.takesTags ? Performance.perform(text, for: situation) : text
+        // The user's own voice is never told to act like another one, and follows their recording closely.
+        let own = !VoiceOption.ready.contains { $0.id == voice }
+        let cued = config.takesTags ? Performance.perform(text, for: situation) : text
+        let spoken = own ? cued.replacingOccurrences(of: "\\[[^\\]]* voice\\]", with: "[warmly]", options: .regularExpression) : cued
+        let likeness = own ? 0.95 : 0.75
 
-        let digest = SHA256.hash(data: Data("\(voice)|\(config.model)|\(spoken)".utf8))
+        let digest = SHA256.hash(data: Data("\(voice)|\(config.model)|\(likeness)|\(spoken)".utf8))
         let name = digest.map { String(format: "%02x", $0) }.joined().prefix(32)
         let file = Self.folder.appendingPathComponent("\(name).mp3")
         if FileManager.default.fileExists(atPath: file.path) { return file }
 
-        var settings: [String: Any] = ["similarity_boost": 0.75]
+        var settings: [String: Any] = ["similarity_boost": likeness]
         if config.takesTags {
             // v3 and v4 have no speed setting: their pace comes from the cues.
             settings["stability"] = 0.5

@@ -202,6 +202,15 @@ final class VoiceRecorder {
     @ObservationIgnored private var recorder: AVAudioRecorder?
     @ObservationIgnored private var timer: Timer?
 
+    /// The voice copy is only as good as this recording, so little of it is squeezed away.
+    static let settings: [String: Any] = [
+        AVFormatIDKey: Int(kAudioFormatMPEG4AAC),
+        AVSampleRateKey: 44_100,
+        AVNumberOfChannelsKey: 1,
+        AVEncoderAudioQualityKey: AVAudioQuality.high.rawValue,
+        AVEncoderBitRateKey: 160_000
+    ]
+
     func start(to url: URL) async {
         guard await AVAudioApplication.requestRecordPermission() else {
             permissionDenied = true
@@ -213,13 +222,7 @@ final class VoiceRecorder {
         try? session.setCategory(.playAndRecord, mode: .default, options: [.defaultToSpeaker])
         try? session.setActive(true)
 
-        let settings: [String: Any] = [
-            AVFormatIDKey: Int(kAudioFormatMPEG4AAC),
-            AVSampleRateKey: 44_100,
-            AVNumberOfChannelsKey: 1,
-            AVEncoderAudioQualityKey: AVAudioQuality.high.rawValue
-        ]
-        guard let recorder = try? AVAudioRecorder(url: url, settings: settings) else { return }
+        guard let recorder = try? AVAudioRecorder(url: url, settings: Self.settings) else { return }
         recorder.isMeteringEnabled = true
         recorder.record()
         self.recorder = recorder

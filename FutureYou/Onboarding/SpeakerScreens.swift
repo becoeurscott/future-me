@@ -22,7 +22,7 @@ struct SpeakerView: View {
                     }
                     .arrive(3, .slide)
                     OptionRow(icon: "heart.fill", tint: Theme.rose, title: "Someone who believes in me",
-                              subtitle: "A parent, a coach, a friend. You describe them.",
+                              subtitle: "Your partner, a parent, a coach, a friend. You describe them.",
                               selected: profile.speaker.kind == .someone) {
                         profile.speaker.kind = .someone
                     }
@@ -45,11 +45,23 @@ struct DescribeView: View {
     @State private var showSupport = false
     @FocusState private var focus: Int?
 
-    private let suggestions = ["Dad", "Mum", "Coach", "Grandma", "Best friend"]
+    private static let partners = ["Girlfriend", "Boyfriend", "Wife", "Husband", "Partner"]
+    private static let others = ["Mum", "Dad", "Best friend", "Coach", "Grandma", "Brother", "Sister"]
+    /// What most people call these by.
+    private static let names: Set<String> = ["Mum", "Dad", "Coach", "Grandma"]
+
+    private var isPartner: Bool { Self.partners.contains(profile.speaker.relation) }
 
     private var ready: Bool {
         !profile.speaker.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
             && profile.speaker.personality.trimmingCharacters(in: .whitespacesAndNewlines).count >= 20
+    }
+
+    private func choose(_ relation: String) {
+        if profile.speaker.name.isEmpty || Self.names.contains(profile.speaker.name) {
+            profile.speaker.name = Self.names.contains(relation) ? relation : ""
+        }
+        profile.speaker.relation = relation
     }
 
     var body: some View {
@@ -59,37 +71,42 @@ struct DescribeView: View {
                            detail: "Your messages are written in their way of speaking. Real detail keeps them from sounding generic.")
 
                 VStack(alignment: .leading, spacing: 12) {
-                    Text("What do you call them?").font(.fy(15, .semibold))
-                    TextField("Dad", text: $profile.speaker.name)
+                    Text("Who are they to you?").font(.fy(15, .semibold)).padding(.horizontal, 20)
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 8) {
+                            ForEach(Self.partners + Self.others, id: \.self) { relation in
+                                let selected = profile.speaker.relation == relation
+                                Button { choose(relation) } label: {
+                                    Text(relation)
+                                        .font(.fy(13, .medium))
+                                        .padding(.horizontal, 14)
+                                        .frame(minHeight: 44)
+                                        .background(selected ? Theme.accentWash : Theme.surface, in: Capsule())
+                                        .foregroundStyle(selected ? Theme.accentDeep : Theme.ink)
+                                }
+                                .buttonStyle(PressStyle())
+                                .accessibilityAddTraits(selected ? .isSelected : [])
+                            }
+                        }
+                        .padding(.horizontal, 20)
+                        .animation(Motion.select, value: profile.speaker.relation)
+                    }
+                    Text("What do you call them?").font(.fy(15, .semibold)).padding(.horizontal, 20).padding(.top, 6)
+                    TextField("Their name, or your name for them", text: $profile.speaker.name)
                         .font(.fy(17))
                         .textInputAutocapitalization(.words)
                         .focused($focus, equals: 1)
                         .accessibilityLabel("What do you call them?")
-                    ScrollView(.horizontal, showsIndicators: false) {
-                        HStack(spacing: 8) {
-                            ForEach(suggestions, id: \.self) { name in
-                                Button {
-                                    profile.speaker.name = name
-                                } label: {
-                                    Text(name)
-                                        .font(.fy(13, .medium))
-                                        .padding(.horizontal, 14)
-                                        .frame(minHeight: 44)
-                                        .background(profile.speaker.name == name ? Theme.accentWash : Theme.surface, in: Capsule())
-                                        .foregroundStyle(profile.speaker.name == name ? Theme.accentDeep : Theme.ink)
-                                }
-                                .buttonStyle(PressStyle())
-                            }
-                        }
-                        .animation(Motion.select, value: profile.speaker.name)
-                    }
+                        .padding(.horizontal, 20)
                 }
-                .card(padding: 20)
+                .padding(.vertical, 20)
+                .card(padding: 0)
                 .arrive(3)
 
                 VStack(alignment: .leading, spacing: 10) {
                     Text("How do they talk to you?").font(.fy(15, .semibold))
-                    TextField("Calm and direct. Calls me champ. Never lets me make excuses, but always has my back.",
+                    TextField(isPartner ? "Soft and playful. Teases me when I overthink. Believes in me before I do."
+                                        : "Calm and direct. Never lets me make excuses, but always has my back.",
                               text: $profile.speaker.personality, axis: .vertical)
                         .font(.fy(16))
                         .lineLimit(4...9)
@@ -109,6 +126,23 @@ struct DescribeView: View {
                 .onTapGesture { focus = 2 }
                 .arrive(4)
 
+                Text("Make it feel like them").font(.fy(17, .semibold))
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.top, 6)
+                    .arrive(5)
+                VStack(spacing: 10) {
+                    WritingCard(label: "What do they call you?", placeholder: isPartner ? "babe, my love, a nickname" : "champ, a nickname",
+                                text: $profile.speaker.callsYou, lines: 1...1, limit: 40)
+                    WritingCard(label: "Things they always say", placeholder: "One day at a time. You've got this.",
+                                text: $profile.speaker.sayings, lines: 1...4, limit: 400)
+                    WritingCard(label: "A moment you two share", placeholder: "A trip, a walk, a joke only you know",
+                                text: $profile.speaker.memory, lines: 1...4, limit: 400)
+                    Text("All three are optional. Messages are written to mention only the moment you share here, and never to make one up.")
+                        .font(.fy(12)).foregroundStyle(Theme.inkSoft)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .arrive(5)
+
                 Label("Written and spoken by AI in their style. It is not really them.", systemImage: "info.circle")
                     .font(.fy(12, .medium))
                     .foregroundStyle(Theme.inkSoft)
@@ -117,7 +151,7 @@ struct DescribeView: View {
             }
         } footer: {
             PillButton(title: "Continue", icon: "arrow.right") {
-                if SafetyFilter.needsSupport(profile.speaker.personality) {
+                if SafetyFilter.needsSupport(profile.speaker.typedText) {
                     showSupport = true
                 } else {
                     onNext()
@@ -126,6 +160,65 @@ struct DescribeView: View {
             .disabled(!ready)
         }
         .fullScreenCover(isPresented: $showSupport) { SupportView() }
+    }
+}
+
+// MARK: - Change who speaks, from Settings
+
+struct ChangeSpeakerView: View {
+    enum Step { case who, describe, voice }
+
+    @Environment(AppState.self) private var app
+    @Environment(\.dismiss) private var dismiss
+
+    @State private var draft: Profile
+    @State private var step = Step.who
+
+    private let onChange: (Speaker) -> Void
+
+    init(profile: Profile, onChange: @escaping (Speaker) -> Void) {
+        _draft = State(initialValue: profile)
+        self.onChange = onChange
+    }
+
+    var body: some View {
+        ZStack {
+            Theme.bg.ignoresSafeArea()
+            switch step {
+            case .who:
+                SpeakerView(profile: $draft, onBack: close) {
+                    if draft.speaker.isSomeone {
+                        // Coming from future me, their voice is still to be chosen.
+                        if !app.profile.speaker.isSomeone {
+                            draft.speaker.voiceID = nil
+                            draft.speaker.voiceName = nil
+                        }
+                        step = .describe
+                    } else if draft.hasOwnVoice {
+                        done()
+                    } else {
+                        step = .voice
+                    }
+                }
+            case .describe:
+                DescribeView(profile: $draft, onBack: { step = .who }) { step = .voice }
+            case .voice:
+                VoicePickView(profile: $draft, onBack: { step = draft.speaker.isSomeone ? .describe : .who }, onNext: done)
+            }
+        }
+        .foregroundStyle(Theme.ink)
+        .animation(Motion.select, value: step)
+    }
+
+    private func close() {
+        // Hearing the voices told the server about the draft, so it gets the real profile back.
+        if draft != app.profile { app.update { _ in } }
+        dismiss()
+    }
+
+    private func done() {
+        dismiss()
+        onChange(draft.speaker)
     }
 }
 
@@ -287,6 +380,10 @@ struct TalkView: View {
                         Spacer()
                         TagPill(text: "Not a script")
                     }
+                    Text("Your copy talks the way you talk here. Find a quiet place and speak slowly and warmly, as you would to someone you love.")
+                        .font(.fy(13))
+                        .foregroundStyle(Theme.inkSoft)
+                        .fixedSize(horizontal: false, vertical: true)
                     ForEach(ScriptLibrary.talkPrompts.indices, id: \.self) { index in
                         let active = recorder.isRecording && index == current
                         HStack(alignment: .top, spacing: 10) {

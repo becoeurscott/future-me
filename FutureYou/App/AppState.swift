@@ -367,6 +367,24 @@ final class AppState {
         }
     }
 
+    /// Someone else speaks from now on. A message still waiting to be heard today is written again, by them.
+    /// True when today's message is now theirs.
+    func changeSpeaker(to speaker: Speaker) async -> Bool {
+        player.stop()
+        // Audio saved in the old voice is dropped, so messages are fetched again in the new one.
+        ElevenLabsVoice.clearSavedAudio()
+        update {
+            $0.speaker = speaker
+            $0.voiceMode = !speaker.isSomeone && $0.hasOwnVoice ? .own : .standard
+        }
+        // The new message is written from the profile, so the server needs that first.
+        guard (try? await api.saveProfile(profile)) != nil, let replaced = try? await api.writeWaitingMessageAgain() else { return false }
+        messages.removeAll { $0.id == replaced }
+        save()
+        await loadTodayMessage()
+        return !todayMessages.isEmpty
+    }
+
     /// Switches to the user's own voice after a new recording from Settings.
     func use(_ made: OwnVoice) {
         guard !made.cloneFailed else { return }

@@ -32,6 +32,8 @@ const questionSchema = z.object({
   onlyIfFirst: z.object({ question: z.string(), choice: z.string() }).optional(),
   /** The AI may ask up to two questions back about this answer. */
   followUp: z.boolean().default(false),
+  /** A text answer given as a list, most important first: lines shown, lines needed, lines allowed, and the hint in each. Kept as one line per item. */
+  list: z.object({ show: z.number().int().min(1), need: z.number().int().min(1), max: z.number().int().min(1).max(5), hints: z.array(z.string()) }).optional(),
   /** Not asked in setup, only offered in Settings. */
   later: z.boolean().default(false),
 });
@@ -80,8 +82,13 @@ export function knownAnswers(answers: Record<string, Answer>): Record<string, An
   return kept;
 }
 
-/** An answer in the words the person saw. */
+/** The items of a list answer, most important first. */
+export const answerLines = (text: string): string[] => text.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
+
+/** An answer in the words the person saw. A list is numbered, so its order is kept. */
 export function answerText(question: Question, answer: Answer): string {
+  const lines = question.list ? answerLines(answer.text) : [];
+  if (lines.length > 1) return lines.map((line, index) => `${index + 1}. ${line}`).join("; ");
   const picked = answer.choices.flatMap((choice) => question.options.find((option) => option.id === choice)?.title ?? []);
   return [...picked, answer.text].filter(Boolean).join("; ");
 }

@@ -30,13 +30,25 @@ protocol FutureYouAPI: AnyObject {
     func followUps(to question: Question, text: String, profile: Profile) async throws -> [FollowUp] // POST /onboarding/follow-up
     /// Saves how the user is doing. If a message was still waiting to be heard it is written again: its old id comes back.
     func addNote(mood: Mood?, text: String) async throws -> (note: DailyNote, replaced: UUID?) // POST /notes
-    /// Past daily notes, and what the user said about themselves in their recording.
-    func remembered() async throws -> (notes: [DailyNote], recording: String) // GET /notes
+    func remembered() async throws -> Remembered               // GET /notes
+    /// Starts over with what the user's days have shown. Their history stays.
+    func forgetNoticed() async throws                          // DELETE /noticed
+    /// After choosing who speaks: today's message is written again if it was still waiting. Its old id comes back.
+    func writeWaitingMessageAgain() async throws -> UUID?      // POST /messages/today/again
     func forgetRecording() async throws                        // DELETE /voice/transcript
     func changeNote(_ id: UUID, text: String) async throws     // PUT /notes/:id
     func deleteNote(_ id: UUID) async throws                   // DELETE /notes/:id
     /// The ready-made voices the server offers. Nil when it has none: the app then lists its own.
     func readyVoices() async throws -> [VoiceOption]?      // GET /voices
+}
+
+/// What the server keeps about the user besides their profile.
+struct Remembered {
+    var notes: [DailyNote] = []
+    /// What they said about themselves in their recording.
+    var recording = ""
+    /// What their check-ins, moods and feedback have shown, in plain sentences.
+    var noticed: [String] = []
 }
 
 enum APIError: LocalizedError {
@@ -160,7 +172,9 @@ final class MockAPI: FutureYouAPI {
         saidNotes.insert(note, at: 0)
         return (note, nil)
     }
-    func remembered() async throws -> (notes: [DailyNote], recording: String) { (saidNotes, "") }
+    func remembered() async throws -> Remembered { Remembered(notes: saidNotes) }
+    func forgetNoticed() async throws {}
+    func writeWaitingMessageAgain() async throws -> UUID? { nil }
     func forgetRecording() async throws {}
     func changeNote(_ id: UUID, text: String) async throws {
         if let index = saidNotes.firstIndex(where: { $0.id == id }) { saidNotes[index].text = text }

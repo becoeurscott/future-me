@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { config } from "./config.ts";
 import { perform } from "./performance.ts";
 import type { Situation } from "./types.ts";
-import { readyVoices } from "./voices.ts";
+import { isReadyVoice, readyVoices } from "./voices.ts";
 
 // Everything the server asks of ElevenLabs. The key stays here and never reaches the phone.
 
@@ -59,11 +59,19 @@ async function call(path: string, init: RequestInit): Promise<Response> {
 }
 
 /** What is sent to be spoken. Models that take cues get the slow, heartfelt delivery written in. */
-const spokenText = (text: string, situation: Situation) => (takesTags() ? perform(text, situation) : text);
+function spokenText(text: string, situation: Situation, voiceId: string): string {
+  if (!takesTags()) return text;
+  const cued = perform(text, situation);
+  // Someone's own voice keeps its own character: slow and warm, but never told to act like another voice.
+  return isReadyVoice(voiceId) ? cued : cued.replace(/\[[^\]]* voice\]/g, "[warmly]");
+}
+
+/** How closely the result follows the recording. A person's own voice has to sound like them before anything else. */
+const likeness = (voiceId: string) => (isReadyVoice(voiceId) ? 0.75 : 0.95);
 
 /** The cache key for a piece of speech: same voice, model, words and delivery give the same audio. */
 export function speechKey(text: string, situation: Situation, voiceId: string): string {
-  return createHash("sha256").update(`${voiceId}|${config.voice.model}|${spokenText(text, situation)}`).digest("hex");
+  return createHash("sha256").update(`${voiceId}|${config.voice.model}|${isReadyVoice(voiceId) ? "" : `${likeness(voiceId)}|`}${spokenText(text, situation, voiceId)}`).digest("hex");
 }
 
 /** Ready voices saved to the ElevenLabs account, by their public ID. The account's copy may have its own ID. */
@@ -116,12 +124,12 @@ export async function speak(text: string, situation: Situation, voiceId: string)
 async function synthesize(text: string, situation: Situation, voiceId: string): Promise<Buffer> {
   // v3 and v4 have no speed setting: their pace comes from the cues. Older models are slowed here.
   const settings: Record<string, unknown> = takesTags()
-    ? { stability: 0.5, similarity_boost: 0.75 }
-    : { stability: 0.4, similarity_boost: 0.75, style: 0.35, use_speaker_boost: true, speed: 0.88 };
+    ? { stability: 0.5, similarity_boost: likeness(voiceId) }
+    : { stability: 0.4, similarity_boost: likeness(voiceId), style: 0.35, use_speaker_boost: true, speed: 0.88 };
   const response = await call(`/v1/text-to-speech/${encodeURIComponent(voiceId)}?output_format=mp3_44100_128`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ text: spokenText(text, situation), model_id: config.voice.model, voice_settings: settings }),
+    body: JSON.stringify({ text: spokenText(text, situation, voiceId), model_id: config.voice.model, voice_settings: settings }),
   });
   return Buffer.from(await response.arrayBuffer());
 }

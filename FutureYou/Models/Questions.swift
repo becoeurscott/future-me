@@ -4,6 +4,8 @@ import Foundation
 /// server/src/onboarding.json, which ships inside the app. The server sends the newest copy,
 /// so questions can change without an app update.
 struct Catalogue: Decodable {
+    /// Goes up when the questions change in a way the app relies on.
+    var version: Int?
     var questions: [Question]
     var goals: [Goal]
 
@@ -16,8 +18,9 @@ struct Catalogue: Decodable {
     }()
 
     /// Takes a newer copy from the server, if this version of the app can use it.
+    /// A server that hasn't been updated yet never puts older questions back.
     static func use(_ data: Data) {
-        if let newer = decode(data) { current = newer }
+        if let newer = decode(data), (newer.version ?? 0) >= (current.version ?? 0) { current = newer }
     }
 
     static func decode(_ data: Data) -> Catalogue? {
@@ -91,6 +94,19 @@ struct Question: Decodable, Identifiable, Equatable {
         let choice: String
     }
 
+    /// A text answer given as a list, most important first.
+    struct Ranked: Decodable, Equatable {
+        /// Lines on screen from the start.
+        let show: Int
+        /// Lines that must be filled in before the answer counts.
+        let need: Int
+        let max: Int
+        /// The hint in each empty line. The last one is used for every line after it.
+        let hints: [String]
+        /// Five full lines still fit in what the server keeps for one answer.
+        static let lineLimit = 115
+    }
+
     let id: String
     let kind: Kind
     /// What the answer is about, shown when the person checks their profile.
@@ -108,9 +124,10 @@ struct Question: Decodable, Identifiable, Equatable {
     let onlyIfFirst: First?
     let followUp: Bool
     let later: Bool
+    let list: Ranked?
 
     private enum Key: String, CodingKey {
-        case id, kind, label, title, detail, placeholder, note, options, max, other, otherPlaceholder, optional, showIf, onlyIfFirst, followUp, later
+        case id, kind, label, title, detail, placeholder, note, options, max, other, otherPlaceholder, optional, showIf, onlyIfFirst, followUp, later, list
     }
 
     init(from decoder: Decoder) throws {
@@ -131,12 +148,21 @@ struct Question: Decodable, Identifiable, Equatable {
         onlyIfFirst = try box.decodeIfPresent(First.self, forKey: .onlyIfFirst)
         followUp = try box.decodeIfPresent(Bool.self, forKey: .followUp) ?? false
         later = try box.decodeIfPresent(Bool.self, forKey: .later) ?? false
+        list = try box.decodeIfPresent(Ranked.self, forKey: .list)
     }
 
     /// The answer in the words the person saw.
     func text(of answer: Answer) -> String {
+        if list != nil, answer.lines.count > 1 {
+            return answer.lines.enumerated().map { "\($0.offset + 1). \($0.element)" }.joined(separator: "\n")
+        }
         let picked = answer.choices.compactMap { choice in options.first { $0.id == choice }?.title }
         return (picked + [answer.typed]).filter { !$0.isEmpty }.joined(separator: ", ")
+    }
+
+    /// Enough was said to go on.
+    func isAnswered(by answer: Answer) -> Bool {
+        list.map { answer.lines.count >= $0.need } ?? !answer.isEmpty
     }
 }
 
@@ -166,6 +192,10 @@ struct Answer: Codable, Equatable {
 
     var typed: String { text.trimmingCharacters(in: .whitespacesAndNewlines) }
     var isEmpty: Bool { choices.isEmpty && typed.isEmpty }
+    /// A list answer is kept as one line per item, most important first.
+    var lines: [String] {
+        text.split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+    }
 }
 
 /// A question the AI asked back during setup.

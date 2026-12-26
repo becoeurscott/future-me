@@ -1,3 +1,4 @@
+import { answerLines } from "./questions.ts";
 import { faithOf, goalOf, greeting, speakerTitle, type Profile, type Situation } from "./types.ts";
 
 // The built-in scripts. They are used when the AI writer is not configured, fails, or returns
@@ -70,8 +71,10 @@ const fill = (text: string, profile: Profile) => {
 
 export function fallbackScript(situation: Situation, profile: Profile, variant: number): { script: string; theme: string } {
   if (situation === "dayOne") {
-    const reason = profile.why.replace(/[.!?]+$/, "");
-    const why = reason ? `You told me why it matters. You said: ${reason}.` : "You know why it matters, even if it's hard to put into words.";
+    // The first reason is the one that matters most to them.
+    const reasons = answerLines(profile.why);
+    const reason = (reasons[0] ?? "").replace(/[.!?]+$/, "");
+    const why = reason ? `You told me why it matters. ${reasons.length > 1 ? "First of all, you" : "You"} said: ${reason}.` : "You know why it matters, even if it's hard to put into words.";
     const parts = [
       profile.speaker.kind === "someone" ? `${opener(profile)} I'm glad you asked me to be here for this.` : opener(profile),
       `${goalOf(profile).said} ${why} You don't need a perfect week. You need today, and then the next one. Some days will be easy and some won't, and both kinds count. I'll be here for each of them.`,

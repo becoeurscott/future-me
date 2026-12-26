@@ -2,10 +2,12 @@ import { randomUUID, timingSafeEqual } from "node:crypto";
 import Fastify, { type FastifyInstance, type FastifyReply } from "fastify";
 import { z } from "zod";
 import { appleRevocationConfigured, exchangeAppleCode, revokeAppleToken } from "./apple.ts";
+import { learn, type Behaviour } from "./behaviour.ts";
 import { issueSession, readSession, verifyAppleToken } from "./auth.ts";
 import { config } from "./config.ts";
 import { addDays, localDay, localMinutes, lostStreak, messageMinutes, streak, trainingStreak, weekdayIndex } from "./day.ts";
 import type { DB } from "./db.ts";
+import { lessonsFor } from "./lessons.ts";
 import { answersWithoutFaith, catalogueFile, findQuestion } from "./questions.ts";
 import { needsSupport, supportResources } from "./safety.ts";
 import { recapScript, sampleLine } from "./scripts.ts";
@@ -38,6 +40,7 @@ const onDemandPerDay = 2;
 /** Each of these costs an AI call, so a person can only do so many a day. */
 const followUpsPerDay = 6;
 const notesPerDay = 10;
+const freshStartsPerDay = 3;
 const consentVersion = "2026-12-v2";
 
 /** Builds the HTTP server. The phone talks only to this; the keys for Claude and ElevenLabs stay here. */
@@ -117,10 +120,11 @@ export async function buildApp(db: DB, options: { logger?: boolean; now?: () => 
   async function situationFor(userId: string, profile: Profile, today: string): Promise<{ situation: Situation; trained: Set<string> }> {
     const rows = await db.query<{ day: string }>("select day from checkins where user_id = $1 and trained", [userId]);
     const trained = new Set(rows.map((row) => row.day));
+    const first = await db.query<{ day: string | null }>("select min(day) as day from messages where user_id = $1", [userId]);
+    const started = first[0]?.day;
+    if (!started) return { situation: "dayOne", trained };
     if (!profile.trainingDays.includes(weekdayIndex(today))) return { situation: "restDay", trained };
 
-    const first = await db.query<{ day: string }>("select min(day) as day from messages where user_id = $1", [userId]);
-    const started = first[0]?.day ?? today;
     for (let offset = 1; offset <= 7; offset++) {
       const day = addDays(today, -offset);
       if (day < started) break;
@@ -131,10 +135,25 @@ export async function buildApp(db: DB, options: { logger?: boolean; now?: () => 
     return { situation: trainingStreak(trained, profile.trainingDays, today) >= 3 ? "onStreak" : "gymDay", trained };
   }
 
+  /** What this person's days have shown so far. Read again each time, so it is never out of date. */
+  async function behaviourOf(userId: string, profile: Profile, today: string): Promise<Behaviour> {
+    const [user, messages, checkIns, notes] = await Promise.all([
+      db.query<{ noticed_after: string | null }>("select noticed_after from users where id = $1", [userId]),
+      db.query<{ day: string; approach: string | null; heard: boolean; favourite: boolean; feedback: string | null }>(
+        "select day, approach, heard_at is not null as heard, favourite, feedback from messages where user_id = $1 order by day desc, created_at desc", [userId]),
+      db.query<{ day: string; trained: boolean; obstacle: string | null }>("select day, trained, obstacle from checkins where user_id = $1 order by day desc", [userId]),
+      db.query<{ day: string; mood: string | null }>("select day, mood from notes where user_id = $1 order by created_at desc limit 60", [userId]),
+    ]);
+    // They can ask us to forget what we noticed. Only what came after counts then.
+    const after = user[0]?.noticed_after ?? "";
+    const kept = <T extends { day: string }>(rows: T[]) => rows.filter((row) => row.day > after);
+    return learn({ today, plannedDays: profile.trainingDays, messages: kept(messages), checkIns: kept(checkIns), notes: kept(notes) });
+  }
+
   /** Writes one message and stores it. If the same slot was written meanwhile, that one is returned. */
-  async function createMessage(userId: string, profile: Profile, situation: Situation, slot: number | null, today: string, trained: Set<string>): Promise<MessageRow> {
+  async function createMessage(userId: string, profile: Profile, situation: Situation, slot: number | null, today: string, trained: Set<string>, wait?: number): Promise<MessageRow> {
     const since = addDays(today, -7);
-    const [{ heard, restored }, checkIns, themes, voice, ideas, notes, feedback] = await Promise.all([
+    const [{ heard, restored }, checkIns, themes, voice, behaviour, used, notes, feedback] = await Promise.all([
       streakDays(userId),
       db.query<{ day: string; trained: boolean; feeling: string | null; obstacle: string | null }>(
         "select day, trained, feeling, obstacle from checkins where user_id = $1 and day >= $2 order by day desc",
@@ -142,7 +161,8 @@ export async function buildApp(db: DB, options: { logger?: boolean; now?: () => 
       ),
       db.query<{ theme: string }>("select theme from messages where user_id = $1 and day >= $2 and theme <> ''", [userId, since]),
       db.query<{ about_me: string }>("select about_me from voices where user_id = $1", [userId]),
-      db.query<{ idea: string }>("select idea from ideas order by random() limit 3"),
+      behaviourOf(userId, profile, today),
+      db.query<{ approach: string | null; lesson: string | null }>("select approach, lesson from messages where user_id = $1 order by created_at desc limit 20", [userId]),
       db.query<{ day: string; mood: string | null; text: string }>("select day, mood, text from notes where user_id = $1 order by created_at desc limit 12", [userId]),
       db.query<{ theme: string; feedback: string }>("select theme, feedback from messages where user_id = $1 and feedback is not null order by created_at desc limit 6", [userId]),
     ]);
@@ -160,16 +180,19 @@ export async function buildApp(db: DB, options: { logger?: boolean; now?: () => 
         feedback,
         recentCheckIns: checkIns,
         recentThemes: themes.map((row) => row.theme),
-        ideas: ideas.map((row) => row.idea),
+        recentApproaches: used.slice(0, 4).flatMap((row) => row.approach ?? []),
+        behaviour,
+        lessons: lessonsFor(profile, used.flatMap((row) => row.lesson ?? [])),
       },
       Math.round(Date.parse(`${today}T00:00:00Z`) / 86_400_000) + (slot ?? 0),
       (note) => app.log.warn(note),
+      wait,
     );
 
     const inserted = await db.query<MessageRow>(
-      `insert into messages (id, user_id, day, slot, situation, script, theme, written_by)
-       values ($1, $2, $3, $4, $5, $6, $7, $8) on conflict do nothing returning ${messageColumns}`,
-      [randomUUID(), userId, today, slot, situation, written.script, written.theme, written.writtenBy],
+      `insert into messages (id, user_id, day, slot, situation, script, theme, written_by, approach, lesson)
+       values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) on conflict do nothing returning ${messageColumns}`,
+      [randomUUID(), userId, today, slot, situation, written.script, written.theme, written.writtenBy, written.approach, written.lesson],
     );
     if (inserted[0]) return inserted[0];
     const existing = await db.query<MessageRow>(`select ${messageColumns} from messages where user_id = $1 and day = $2 and slot = $3`, [userId, today, slot]);
@@ -362,23 +385,43 @@ export async function buildApp(db: DB, options: { logger?: boolean; now?: () => 
       );
 
       // A message that is waiting to be heard is written again with this in mind, once a day.
-      let replaced: string | null = null;
-      const allowed = !config.requireSubscription || (await subscriptionActive(request.userId));
-      const latest = await db.query<MessageRow>(`select ${messageColumns} from messages where user_id = $1 and day = $2 and slot is not null order by slot desc limit 1`, [request.userId, today]);
-      if (allowed && latest[0] && !latest[0].heard_at && latest[0].situation !== "dayOne" && (await spend(request.userId, today, "rewrite", 1))) {
-        await db.query("delete from messages where id = $1 and heard_at is null", [latest[0].id]);
-        replaced = latest[0].id;
-      }
-      return { note, replaced };
+      return { note, replaced: await takeBackWaiting(request.userId, today, "rewrite", 1) };
     });
 
-    // Everything remembered besides the profile: past notes, and what was said in the voice recording.
+    /** Removes today's newest message if it hasn't been heard, so it is written again when the app next asks. Its id, or null. */
+    async function takeBackWaiting(userId: string, today: string, kind: "rewrite" | "speaker", limit: number): Promise<string | null> {
+      if (config.requireSubscription && !(await subscriptionActive(userId))) return null;
+      const latest = await db.query<MessageRow>(`select ${messageColumns} from messages where user_id = $1 and day = $2 and slot is not null order by slot desc limit 1`, [userId, today]);
+      if (!latest[0] || latest[0].heard_at || (kind === "rewrite" && latest[0].situation === "dayOne") || !(await spend(userId, today, kind, limit))) return null;
+      const gone = await db.query("delete from messages where id = $1 and heard_at is null returning id", [latest[0].id]);
+      return gone.length > 0 ? latest[0].id : null;
+    }
+
+    // After choosing someone else to hear from: today's waiting message is written again, by them.
+    api.post("/messages/today/again", async (request, reply) => {
+      const profile = await requireProfile(request.userId, reply);
+      if (!profile) return;
+      return { replaced: await takeBackWaiting(request.userId, clock(profile).today, "speaker", freshStartsPerDay) };
+    });
+
+    // Everything remembered besides the profile: past notes, what was said in the voice recording, and
+    // what their days have shown.
     api.get("/notes", async (request) => {
+      const profile = await loadProfile(request.userId);
       const [notes, voice] = await Promise.all([
         db.query(`select ${noteColumns} from notes where user_id = $1 order by created_at desc limit 200`, [request.userId]),
         db.query<{ about_me: string }>("select about_me from voices where user_id = $1", [request.userId]),
       ]);
-      return { notes, recording: voice[0]?.about_me ?? "" };
+      const noticed = profile ? (await behaviourOf(request.userId, profile, clock(profile).today)).noticed : [];
+      return { notes, recording: voice[0]?.about_me ?? "", noticed };
+    });
+
+    // Forgets what their days have shown. Their check-ins and history stay; only later days count from here.
+    api.delete("/noticed", async (request, reply) => {
+      const profile = await requireProfile(request.userId, reply);
+      if (!profile) return;
+      await db.query("update users set noticed_after = $2 where id = $1", [request.userId, clock(profile).today]);
+      return { ok: true };
     });
 
     api.delete("/voice/transcript", async (request) => {
@@ -520,8 +563,10 @@ export async function buildApp(db: DB, options: { logger?: boolean; now?: () => 
           if (any.length > 0) return fail(reply, 402, "subscription_required");
         }
         const { situation, trained } = await situationFor(request.userId, profile, today);
+        // Several can be due at once. Together they must be ready before the app stops waiting.
+        const wait = Math.floor(90_000 / (due - rows.length));
         for (let slot = rows.length; slot < due; slot++) {
-          rows.push(await createMessage(request.userId, profile, situation, slot, today, trained));
+          rows.push(await createMessage(request.userId, profile, situation, slot, today, trained, Math.min(wait, 80_000)));
         }
         rows = rows.sort((a, b) => (a.slot ?? 0) - (b.slot ?? 0));
       }
@@ -582,10 +627,15 @@ export async function buildApp(db: DB, options: { logger?: boolean; now?: () => 
       return { message: present(rows[0]) };
     });
 
-    /** The user's own voice, the one they picked, or the standard one. */
+    /**
+     * The user's own voice, the one they picked, or the standard one.
+     * When their own copy is missing, nobody else speaks in its place: the app would call it their voice.
+     */
     async function voiceFor(userId: string, profile: Profile): Promise<string> {
       const own = await db.query<{ voice_id: string | null }>("select voice_id from voices where user_id = $1", [userId]);
-      return (profile.voiceMode === "own" ? own[0]?.voice_id : profile.speaker.voiceId) || standardVoiceId(config.voice.defaultVoiceId);
+      if (profile.voiceMode !== "own") return profile.speaker.voiceId || standardVoiceId(config.voice.defaultVoiceId);
+      if (!own[0]?.voice_id) throw new VoiceError(404, "Your voice copy is missing. Record it again in Settings.", "own_voice_missing");
+      return own[0].voice_id;
     }
 
     // Only numbers come in: nobody can type words for a voice to say.
@@ -609,12 +659,11 @@ export async function buildApp(db: DB, options: { logger?: boolean; now?: () => 
       if (!profile) return;
       const rows = await db.query<MessageRow>(`select ${messageColumns} from messages where id = $1 and user_id = $2`, [request.params.id, request.userId]);
       if (!rows[0]) return fail(reply, 404, "not_found");
-      const voiceId = await voiceFor(request.userId, profile);
       // Without a voice service the message can only be read.
       if (!voiceConfigured()) return fail(reply, 404, "no_voice");
       try {
         // Made first: a failure must still be able to answer in JSON.
-        const bytes = await audioFor(request.userId, rows[0].script, rows[0].situation, voiceId);
+        const bytes = await audioFor(request.userId, rows[0].script, rows[0].situation, await voiceFor(request.userId, profile));
         return reply.type("audio/mpeg").send(bytes);
       } catch (error) {
         return fail(reply, 502, "voice_failed", { problem: error instanceof VoiceError ? error.message : "The audio could not be made." });

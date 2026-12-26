@@ -17,6 +17,13 @@ struct Speaker: Codable, Equatable {
     var name = ""
     /// The user's own description of how this person talks and what they believe about them.
     var personality = ""
+    /// Who they are to the user, for example "Girlfriend".
+    var relation = ""
+    /// What they call the user, for example "babe".
+    var callsYou = ""
+    var sayings = ""
+    /// The one shared moment a message may mention.
+    var memory = ""
     /// The voice picked from the list. Nil until one is chosen.
     var voiceID: String?
     var voiceName: String?
@@ -28,6 +35,27 @@ struct Speaker: Codable, Equatable {
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
         return trimmed.isEmpty ? "Someone who believes in you" : trimmed
     }
+}
+
+extension Speaker {
+    /// Older saved speakers miss the newer fields.
+    init(from decoder: Decoder) throws {
+        self.init()
+        let box = try decoder.container(keyedBy: CodingKeys.self)
+        func read(_ key: CodingKeys) throws -> String { try box.decodeIfPresent(String.self, forKey: key) ?? "" }
+        kind = try box.decodeIfPresent(SpeakerKind.self, forKey: .kind) ?? .futureMe
+        name = try read(.name)
+        personality = try read(.personality)
+        relation = try read(.relation)
+        callsYou = try read(.callsYou)
+        sayings = try read(.sayings)
+        memory = try read(.memory)
+        voiceID = try box.decodeIfPresent(String.self, forKey: .voiceID)
+        voiceName = try box.decodeIfPresent(String.self, forKey: .voiceName)
+    }
+
+    /// Everything the user typed about them, for the safety check.
+    var typedText: String { [name, personality, relation, callsYou, sayings, memory].joined(separator: "\n") }
 }
 
 struct Profile: Codable, Equatable {
@@ -60,6 +88,9 @@ struct Profile: Codable, Equatable {
     var clonedVoiceID: String?
     /// One, two or three messages a day.
     var messagesPerDay = 1
+
+    /// A copy of the user's own voice may exist even while someone else speaks. It can always be deleted.
+    var hasOwnVoice: Bool { voiceMode == .own || consentedAt != nil }
 
     /// The voice that speaks the messages: the user's own copy, or the one they picked.
     var speechVoiceID: String? {
@@ -210,7 +241,7 @@ extension Profile {
 
     /// Everything the user typed, for the safety check.
     var typedText: String {
-        ([goalText, why, stoppedBefore, speaker.personality] + answers.values.map(\.text) + followUps.map(\.answer)).joined(separator: "\n")
+        ([goalText, why, stoppedBefore, speaker.typedText] + answers.values.map(\.text) + followUps.map(\.answer)).joined(separator: "\n")
     }
 }
 
@@ -437,7 +468,7 @@ func clock(_ seconds: Int) -> String {
 enum SafetyFilter {
     private static let phrases = [
         "kill myself", "suicide", "suicidal", "self-harm", "self harm", "hurt myself", "harm myself",
-        "end my life", "want to die", "not eating", "stop eating", "stopped eating", "starve",
+        "end my life", "want to die", "wanted to die", "not eating", "stop eating", "stopped eating", "starve",
         "starving myself", "purge", "purging", "make myself sick", "don't deserve to eat"
     ]
 

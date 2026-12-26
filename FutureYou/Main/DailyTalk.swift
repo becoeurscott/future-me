@@ -183,6 +183,7 @@ struct MemorySheet: View {
 
     @State private var notes: [DailyNote]?
     @State private var recording = ""
+    @State private var noticed: [String] = []
     @State private var editing: DailyNote?
     @State private var problem: String?
 
@@ -222,6 +223,25 @@ struct MemorySheet: View {
                         .background(Theme.card, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
                     }
 
+                    if !noticed.isEmpty {
+                        title("What I've noticed")
+                        HStack(alignment: .top, spacing: 6) {
+                            VStack(alignment: .leading, spacing: 10) {
+                                ForEach(noticed, id: \.self) { Text($0).font(.fy(15)).fixedSize(horizontal: false, vertical: true) }
+                                Text("Worked out from your check-ins, moods and feedback. It changes as you do, and so does the way I talk to you.")
+                                    .font(.fy(13)).foregroundStyle(Theme.inkSoft).fixedSize(horizontal: false, vertical: true)
+                            }
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(.vertical, 8)
+                            remove("Forget what you've noticed about me") {
+                                try await app.api.forgetNoticed()
+                                withAnimation(Motion.arrive) { noticed = [] }
+                            }
+                        }
+                        .padding(.leading, 18).padding(.trailing, 4).padding(.vertical, 6)
+                        .background(Theme.card, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+                    }
+
                     title("How you've been")
                     if let notes, notes.isEmpty {
                         Text("Nothing yet. When you answer \"How are you really doing today?\" on Home, it's kept here.")
@@ -239,6 +259,7 @@ struct MemorySheet: View {
                 let kept = try await app.api.remembered()
                 notes = kept.notes
                 recording = kept.recording
+                noticed = kept.noticed
             } catch {
                 problem = "Your daily notes couldn't be loaded. \((error as? ServerError)?.plain ?? "Try again in a moment.")"
             }
