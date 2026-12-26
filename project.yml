@@ -10,6 +10,9 @@ targets:
     platform: iOS
     sources:
       - FutureYou
+      # The setup questions, shared with the server.
+      - path: server/src/onboarding.json
+        buildPhase: resources
     dependencies:
       - target: FutureYouWidget
     # Running from Xcode uses the stand-in store, so the plans can be bought without an Apple account.

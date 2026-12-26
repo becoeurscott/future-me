@@ -1,50 +1,88 @@
 import SwiftUI
 
-/// First-time setup, screens 2 to 11. It ends with the user hearing their first
-/// message. The plans come next, shown by RootView until a subscription is active.
+/// First-time setup. The questions depend on the answers before them (see Questions.swift), so two
+/// people rarely take the same path. It ends with the user hearing their first message. The plans
+/// come next, shown by RootView until a subscription is active.
 struct OnboardingFlow: View {
-    enum Step: String {
-        case welcome, speaker, goal, why, schedule, account, consent, talk, describe, voice,
-             building, firstMessage, notifications
+    enum Step: Hashable {
+        case welcome, goal, account, speaker, describe, schedule, summary
+        case question(String)
+        case followUp(Int)
+        /// The AI is reading the answer to this question.
+        case listening(String)
+        case consent, talk, voice, building, firstMessage, notifications
+
+        /// How the step is saved, so setup can go on where it stopped.
+        var key: String {
+            switch self {
+            case .question(let id), .listening(let id): "question:\(id)"
+            case .followUp(let index): "followUp:\(index)"
+            default: "\(self)"
+            }
+        }
     }
 
     @Environment(AppState.self) private var app
     @State private var step: Step = .welcome
     @State private var draft = Profile()
+    /// The words each follow-up was asked about, so the same words are never sent twice.
+    @State private var askedAbout: [String: String] = [:]
+    @State private var asking: Task<Void, Never>?
     @State private var recording: URL?
     @State private var firstMessage: DailyMessage?
     @State private var buildNote: String?
     @State private var buildID = UUID()
+    @State private var showSupport = false
+    @State private var started = false
 
     var body: some View {
         screen
             .id(step)
+            .environment(\.setupProgress, progress)
             // The old screen fades back; the new one's components arrive one by one (see Motion.swift).
             .transition(.asymmetric(insertion: .opacity, removal: .opacity.combined(with: .scale(scale: 0.97))))
-            .onAppear(perform: applyDebugStep)
+            .onAppear(perform: begin)
+            // Every answer is saved as it is given: closing the app loses nothing.
+            .onChange(of: draft) { save() }
+            .onChange(of: step) { save() }
+            .fullScreenCover(isPresented: $showSupport) { SupportView() }
     }
 
     @ViewBuilder
     private var screen: some View {
         switch step {
         case .welcome:
-            WelcomeView { go(.speaker) }
-        case .speaker:
-            SpeakerView(profile: $draft, onBack: { go(.welcome) }, onNext: { go(.goal) })
+            WelcomeView { next() }
+        case .question(let id):
+            if let question = Catalogue.current.question(id) {
+                QuestionView(question: question, answer: $draft[answer: id], onBack: back) {
+                    if question.followUp { ask(question) } else { next() }
+                }
+            }
+        case .listening:
+            ListeningView()
+        case .followUp(let index):
+            if draft.followUps.indices.contains(index) {
+                FollowUpView(item: $draft.followUps[index], onBack: back, onNext: next)
+            }
         case .goal:
-            GoalView(profile: $draft, onBack: { go(.speaker) }, onNext: { go(.why) })
-        case .why:
-            WhyView(profile: $draft, onBack: { go(.goal) }, onNext: { go(.schedule) })
-        case .schedule:
-            ScheduleView(profile: $draft, onBack: { go(.why) }, onNext: { go(.account) })
+            GoalView(profile: $draft, onBack: back, onNext: next)
         case .account:
-            AccountView(profile: $draft, onBack: { go(.schedule) },
-                        onNext: { go(draft.speaker.isSomeone ? .describe : .consent) })
+            AccountView(profile: $draft, onBack: back, onNext: next)
+        case .speaker:
+            SpeakerView(profile: $draft, onBack: back, onNext: next)
+        case .describe:
+            // Someone else: described by the user, spoken in a voice they pick.
+            DescribeView(profile: $draft, onBack: back, onNext: next)
+        case .schedule:
+            ScheduleView(profile: $draft, onBack: back, onNext: next)
+        case .summary:
+            SummaryView(profile: $draft, onBack: back) { go(draft.speaker.isSomeone ? .voice : .consent) }
         case .consent:
             // Future me: the user's own voice, from a live recording.
             ConsentView(
-                subtitle: "Step 6 of 7",
-                onBack: { go(.account) },
+                subtitle: "Nearly there",
+                onBack: { go(.summary) },
                 onAgree: {
                     draft.consentedAt = Date()
                     draft.voiceMode = .own
@@ -53,16 +91,13 @@ struct OnboardingFlow: View {
                 onStandard: { go(.voice) }
             )
         case .talk:
-            TalkView(subtitle: "Step 7 of 7", onBack: { go(.consent) }) { file in
+            TalkView(subtitle: "Nearly there", onBack: { go(.consent) }) { file in
                 dropClone()
                 recording = file
                 rebuild()
             }
-        case .describe:
-            // Someone else: described by the user, spoken in a voice they pick.
-            DescribeView(profile: $draft, onBack: { go(.account) }, onNext: { go(.voice) })
         case .voice:
-            VoicePickView(profile: $draft, onBack: { go(draft.speaker.isSomeone ? .describe : .consent) }) {
+            VoicePickView(profile: $draft, onBack: { go(draft.speaker.isSomeone ? .summary : .consent) }) {
                 dropClone()
                 draft.voiceMode = .standard
                 draft.consentedAt = nil
@@ -93,9 +128,119 @@ struct OnboardingFlow: View {
             )
         case .notifications:
             NotificationsView(profile: draft) {
+                SavedSetup.clear()
                 app.completeOnboarding(profile: draft, firstMessage: firstMessage)
             }
         }
+    }
+
+    // MARK: The path
+
+    /// Every step up to the summary, for the answers given so far.
+    static func path(for draft: Profile) -> [Step] {
+        var path: [Step] = [.welcome]
+        for question in Catalogue.current.path(for: draft) {
+            guard question.kind == .screen else {
+                path.append(.question(question.id))
+                if question.followUp { path += draft.followUps.indices.map(Step.followUp) }
+                continue
+            }
+            switch question.id {
+            case "goal": path.append(.goal)
+            case "account": path.append(.account)
+            case "speaker": path += draft.speaker.isSomeone ? [.speaker, .describe] : [.speaker]
+            case "schedule": path.append(.schedule)
+            case "summary": path.append(.summary)
+            default: break
+            }
+        }
+        return path
+    }
+
+    private var place: Int? {
+        var now = step
+        if case .listening(let id) = step { now = .question(id) }
+        return Self.path(for: draft).firstIndex(of: now)
+    }
+
+    /// Nil before the first question and after the summary.
+    private var progress: Double? {
+        guard let place, place > 0 else { return nil }
+        return Double(place) / Double(Self.path(for: draft).count - 1)
+    }
+
+    private func next() {
+        let path = Self.path(for: draft)
+        guard let place, place + 1 < path.count else { return }
+        go(path[place + 1])
+    }
+
+    private func back() {
+        guard let place, place > 0 else { return }
+        go(Self.path(for: draft)[place - 1])
+    }
+
+    private func go(_ next: Step) {
+        app.player.stop()
+        withAnimation(.easeOut(duration: 0.3)) { step = next }
+    }
+
+    /// Lets the AI ask a question or two back. Setup goes on without it if there is nothing to ask or it can't be reached.
+    private func ask(_ question: Question) {
+        let words = draft[answer: question.id].typed
+        guard words != askedAbout[question.id] else { return next() }
+        draft.followUps = []
+        guard words.count >= 12 else { return next() }
+        go(.listening(question.id))
+        asking?.cancel()
+        asking = Task {
+            var needsSupport = false
+            do {
+                draft.followUps = try await app.api.followUps(to: question, text: words, profile: draft)
+                askedAbout[question.id] = words
+            } catch ServerError.refused(_, let code, _) {
+                needsSupport = code == "support"
+            } catch {}
+            guard !Task.isCancelled, step == .listening(question.id) else { return }
+            if needsSupport {
+                go(.question(question.id))
+                showSupport = true
+            } else {
+                next()
+            }
+        }
+    }
+
+    // MARK: Going on where it stopped
+
+    private struct SavedSetup: Codable {
+        var draft: Profile
+        var step: String
+        var askedAbout: [String: String]
+
+        static func load() -> SavedSetup? {
+            UserDefaults.standard.data(forKey: AppState.setupKey).flatMap { try? JSONDecoder().decode(SavedSetup.self, from: $0) }
+        }
+
+        static func clear() { UserDefaults.standard.removeObject(forKey: AppState.setupKey) }
+    }
+
+    private func save() {
+        guard started, step != .welcome else { return }
+        let saved = SavedSetup(draft: draft, step: step.key, askedAbout: askedAbout)
+        if let data = try? JSONEncoder().encode(saved) { UserDefaults.standard.set(data, forKey: AppState.setupKey) }
+    }
+
+    private func begin() {
+        guard !started else { return }
+        if let saved = SavedSetup.load() {
+            draft = saved.draft
+            askedAbout = saved.askedAbout
+            // A recording is not kept between launches, so anything after the summary starts again from there.
+            step = Self.path(for: draft).first { $0.key == saved.step } ?? .summary
+        }
+        started = true
+        applyDebugStep()
     }
 
     /// Removes a voice copy made earlier in setup, when the user records again or picks another voice.
@@ -105,11 +250,6 @@ struct OnboardingFlow: View {
         Task { try? await ElevenLabsVoice.configured?.remove(voiceID: id) }
     }
 
-    private func go(_ next: Step) {
-        app.player.stop()
-        withAnimation(.easeOut(duration: 0.3)) { step = next }
-    }
-
     private func rebuild() {
         buildID = UUID()
         go(.building)
@@ -117,12 +257,21 @@ struct OnboardingFlow: View {
 
     private func applyDebugStep() {
         #if DEBUG
-        // Jump straight to one setup screen: launch with `-step schedule`.
-        if let name = UserDefaults.standard.string(forKey: "step"), let target = Step(rawValue: name), step == .welcome {
-            draft.goal = .consistent
-            draft.isAdult = true
-            if target == .describe || target == .voice { draft.speaker.kind = .someone }
-            if target == .voice { draft.speaker.name = "Dad" }
+        // Jump straight to one setup screen: launch with `-step schedule`, or `-step question:need` for one question.
+        // `-areas faith,money` picks what matters, `-goal readBible` picks the goal.
+        let flags = UserDefaults.standard
+        guard let name = flags.string(forKey: "step") else { return }
+        draft = Profile()
+        draft[answer: "priorities"] = Answer(choices: (flags.string(forKey: "areas") ?? "work").split(separator: ",").map(String.init))
+        draft.goal = flags.string(forKey: "goal") ?? "project"
+        draft.firstName = "Sam"
+        draft.why = "I want my evenings back"
+        draft.isAdult = true
+        if name == "describe" || name == "voice" { draft.speaker = Speaker(kind: .someone, name: "Dad") }
+        let late: [Step] = [.consent, .talk, .voice, .building, .firstMessage, .notifications]
+        if name.hasPrefix("question:"), Catalogue.current.question(String(name.dropFirst(9))) != nil {
+            step = .question(String(name.dropFirst(9)))
+        } else if let target = (Self.path(for: draft) + late).first(where: { $0.key == name }) {
             step = target
         }
         #endif
@@ -137,6 +286,8 @@ struct StepScaffold<Content: View, Footer: View>: View {
     @ViewBuilder var content: () -> Content
     @ViewBuilder var footer: () -> Footer
 
+    @Environment(\.setupProgress) private var progress
+
     var body: some View {
         VStack(spacing: 0) {
             ScreenHeader(title: title, subtitle: subtitle) {
@@ -147,6 +298,10 @@ struct StepScaffold<Content: View, Footer: View>: View {
                 }
             } trailing: {
                 HeaderSpacer()
+            }
+
+            if let progress {
+                SetupProgressBar(value: progress).padding(.horizontal, 24).padding(.top, 8)
             }
 
             ScrollView {
@@ -231,12 +386,12 @@ struct WelcomeView: View {
     private static let recording = Bundle.main.url(forResource: "welcome", withExtension: "mp3")
 
     private let cards: [(String, String, String)] = [
-        ("01", "A message from future you",
-         "Each morning, a one-minute message written as if you recorded it a year from now."),
+        ("01", "A message that knows you",
+         "Tell me what you're going through. Each message is written for your life, not for everyone."),
         ("02", "Spoken in your own voice",
          "Read a few lines aloud once. After that, your messages sound like you."),
         ("03", "Shaped by your week",
-         "Check in after training. Tomorrow's message follows what actually happened.")
+         "Tell me how you're really doing. Your next message follows what actually happened.")
     ]
 
     var body: some View {
@@ -293,87 +448,6 @@ struct WelcomeView: View {
     }
 }
 
-// MARK: - 3 Goal
-
-struct GoalView: View {
-    @Binding var profile: Profile
-    let onBack: () -> Void
-    let onNext: () -> Void
-
-    var body: some View {
-        StepScaffold(title: "Choose your goal", subtitle: "Step 2 of 7", onBack: onBack) {
-            VStack(spacing: 22) {
-                BigHeading(title: "What are you working toward?",
-                           detail: "Pick one. Your messages will be about this.")
-                VStack(spacing: 12) {
-                    ForEach(Array(GoalType.allCases.enumerated()), id: \.element.id) { index, goal in
-                        OptionRow(icon: goal.icon, tint: goal.tint, title: goal.title,
-                                  subtitle: goal.subtitle, selected: profile.goal == goal) {
-                            profile.goal = goal
-                        }
-                        .arrive(3 + Double(index), .slide)
-                    }
-                }
-            }
-        } footer: {
-            PillButton(title: "Continue", icon: "arrow.right", action: onNext)
-                .disabled(profile.goal == nil)
-        }
-    }
-}
-
-// MARK: - 4 Your why
-
-struct WhyView: View {
-    @Binding var profile: Profile
-    let onBack: () -> Void
-    let onNext: () -> Void
-
-    @State private var showSupport = false
-    @FocusState private var focus: Int?
-
-    var body: some View {
-        StepScaffold(title: "Your why", subtitle: "Step 3 of 7", onBack: onBack) {
-            VStack(spacing: 20) {
-                BigHeading(title: "Why this, and why now?",
-                           detail: "Type your answers, or tap the microphone on your keyboard and say them.")
-                question(1, "Why does this matter to you?", prompt: "I want to...", text: $profile.why)
-                question(2, "What made you stop last time?", prompt: "Last time I...", text: $profile.stoppedBefore)
-            }
-        } footer: {
-            PillButton(title: "Continue", icon: "arrow.right") {
-                if SafetyFilter.needsSupport(profile.why + " " + profile.stoppedBefore) {
-                    showSupport = true
-                } else {
-                    onNext()
-                }
-            }
-            .disabled(profile.why.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-        }
-        .fullScreenCover(isPresented: $showSupport) { SupportView() }
-    }
-
-    private func question(_ id: Int, _ label: String, prompt: String, text: Binding<String>) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text(label).font(.fy(15, .semibold))
-            TextField(prompt, text: text, axis: .vertical)
-                .font(.fy(16))
-                .lineLimit(3...6)
-                .focused($focus, equals: id)
-                .accessibilityLabel(label)
-        }
-        .card(padding: 20)
-        // The card being typed in gets an outline.
-        .overlay(RoundedRectangle(cornerRadius: 26, style: .continuous)
-            .strokeBorder(Theme.ink, lineWidth: 1.5)
-            .opacity(focus == id ? 1 : 0))
-        .animation(Motion.select, value: focus)
-        .contentShape(Rectangle())
-        .onTapGesture { focus = id }
-        .arrive(Double(id) + 2)
-    }
-}
-
 // MARK: - 5 Schedule
 
 struct ScheduleView: View {
@@ -382,22 +456,51 @@ struct ScheduleView: View {
     let onNext: () -> Void
 
     var body: some View {
-        StepScaffold(title: "Your schedule", subtitle: "Step 4 of 7", onBack: onBack) {
-            VStack(spacing: 22) {
-                BigHeading(title: "When do you train?",
-                           detail: "Your message is different on training days and rest days. Each one takes under a minute.")
+        StepScaffold(title: "Your time", onBack: onBack) {
+            ScheduleFields(profile: $profile)
+        } footer: {
+            PillButton(title: "Continue", icon: "arrow.right", action: onNext)
+                .disabled(profile.trainingDays.isEmpty)
+        }
+    }
+}
 
-                HStack(spacing: 6) {
-                    ForEach(1...7, id: \.self) { day in
-                        DayPill(top: Day.shortNames[day - 1], selected: profile.trainingDays.contains(day)) {
-                            if profile.trainingDays.contains(day) {
-                                profile.trainingDays.remove(day)
-                            } else {
-                                profile.trainingDays.insert(day)
+/// The days and time for the goal, then when messages arrive. Used in setup and in Settings.
+struct ScheduleFields: View {
+    @Binding var profile: Profile
+
+    var body: some View {
+            VStack(spacing: 22) {
+                BigHeading(title: profile.scheduleTitle,
+                           detail: "Pick your days and the time you'll give to it. On the other days, your message asks nothing of you.")
+
+                VStack(alignment: .leading, spacing: 18) {
+                    HStack(spacing: 6) {
+                        ForEach(1...7, id: \.self) { day in
+                            DayPill(top: Day.shortNames[day - 1], selected: profile.trainingDays.contains(day)) {
+                                if profile.trainingDays.contains(day) {
+                                    profile.trainingDays.remove(day)
+                                } else {
+                                    profile.trainingDays.insert(day)
+                                }
                             }
+                            .arrive(3 + Double(day) * 0.35, .pop)
                         }
-                        .arrive(3 + Double(day) * 0.35, .pop)
                     }
+                    HStack {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("What time?").font(.fy(15, .semibold))
+                            Text(profile.trainingDays.count == 1 ? "1 day a week" : "\(profile.trainingDays.count) days a week")
+                                .font(.fy(13)).foregroundStyle(Theme.inkSoft)
+                                .contentTransition(.numericText())
+                                .animation(Motion.select, value: profile.trainingDays.count)
+                        }
+                        Spacer()
+                        DatePicker("Time for your goal", selection: $profile.activityTime, displayedComponents: .hourAndMinute)
+                            .labelsHidden()
+                    }
+                    .card(padding: 20)
+                    .arrive(5)
                 }
 
                 VStack(alignment: .leading, spacing: 14) {
@@ -414,11 +517,7 @@ struct ScheduleView: View {
                             .contentTransition(.numericText())
                             .animation(Motion.select, value: profile.messageTimeText)
                         Spacer()
-                        Text("\(profile.trainingDays.count) training days")
-                            .font(.fy(14))
-                            .foregroundStyle(Theme.inkSoft)
-                            .contentTransition(.numericText())
-                            .animation(Motion.select, value: profile.trainingDays.count)
+                        Text("Every day").font(.fy(14)).foregroundStyle(Theme.inkSoft)
                     }
                     TickBars(values: TickBars.wave(48), lit: dayFraction, height: 30)
                 }
@@ -452,10 +551,8 @@ struct ScheduleView: View {
                 .card(padding: 20)
                 .arrive(7)
             }
-        } footer: {
-            PillButton(title: "Continue", icon: "arrow.right", action: onNext)
-                .disabled(profile.trainingDays.isEmpty)
-        }
+            // The time on screen counts as chosen, even when it is left as it is.
+            .onAppear { if profile.activityHour == nil { profile.activityTime = profile.activityTime } }
     }
 
     /// The times the day's messages arrive, for example "6:30 AM · 2:30 PM".
@@ -490,10 +587,10 @@ struct AccountView: View {
     }
 
     var body: some View {
-        StepScaffold(title: "Your account", subtitle: "Step 5 of 7", onBack: onBack) {
+        StepScaffold(title: "Your name", onBack: onBack) {
             VStack(spacing: 20) {
-                BigHeading(title: "What should future you call you?",
-                           detail: "Your first name is spoken at the start of each message.")
+                BigHeading(title: "What should I call you?",
+                           detail: "Your first name is spoken at the start of each message. Signing in keeps your answers safe.")
 
                 VStack(alignment: .leading, spacing: 10) {
                     Text("First name").font(.fy(15, .semibold))

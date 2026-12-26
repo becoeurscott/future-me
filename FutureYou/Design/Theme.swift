@@ -52,17 +52,6 @@ extension View {
     }
 }
 
-extension GoalType {
-    var tint: Color {
-        switch self {
-        case .consistent: Theme.blue
-        case .loseWeight: Theme.green
-        case .buildMuscle: Theme.rose
-        case .event: Theme.amber
-        }
-    }
-}
-
 extension Situation {
     var tint: Color {
         switch self {

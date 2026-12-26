@@ -8,7 +8,8 @@ struct SettingsView: View {
     @Environment(Store.self) private var store
     @Environment(\.openURL) private var openURL
 
-    @State private var showGoal = false
+    @State private var editing: ProfileRows.Editing?
+    @State private var showMemory = false
     @State private var showVoiceSetup = false
     @State private var showPrivacy = false
     @State private var showSubscription = false
@@ -63,8 +64,16 @@ struct SettingsView: View {
                             .frame(width: 132)
                         }
                         .frame(minHeight: 48)
+                    }
+
+                    group("About you", 1.8) {
+                        row("target", Theme.blue, "Goal", app.profile.goalTitle) { editing = .goal }
                         divider
-                        row("target", Theme.blue, "Goal", app.profile.goal?.title ?? "Not set") { showGoal = true }
+                        row("calendar", Theme.green, "Days and time", app.profile.scheduleText) { editing = .schedule }
+                        divider
+                        row("person.text.rectangle.fill", Theme.accent, "What I know about you", "Read it, change it or remove it") {
+                            showMemory = true
+                        }
                     }
 
                     group("Voice", 2.5) {
@@ -123,7 +132,10 @@ struct SettingsView: View {
                 .disabled(working)
             }
         }
-        .sheet(isPresented: $showGoal) { GoalSheet() }
+        .sheet(item: $editing) { item in
+            EditSheet(editing: item, profile: Binding(get: { app.profile }, set: { now in app.update { $0 = now } }))
+        }
+        .sheet(isPresented: $showMemory) { MemorySheet() }
         .sheet(isPresented: $showPrivacy) { PrivacySheet() }
         .fullScreenCover(isPresented: $showVoiceSetup) { VoiceSetupCover() }
         // Apple's own sheet for changing or cancelling the plan.
@@ -197,46 +209,16 @@ struct SettingsView: View {
     }
 }
 
-private struct GoalSheet: View {
-    @Environment(AppState.self) private var app
-    @Environment(\.dismiss) private var dismiss
-
-    var body: some View {
-        VStack(spacing: 0) {
-            ScreenHeader(title: "Goal", subtitle: "Your messages follow this") {
-                HeaderSpacer()
-            } trailing: {
-                CircleButton(icon: "xmark", label: "Close") { dismiss() }
-            }
-            .padding(.top, 10)
-
-            VStack(spacing: 12) {
-                ForEach(Array(GoalType.allCases.enumerated()), id: \.element.id) { index, goal in
-                    OptionRow(icon: goal.icon, tint: goal.tint, title: goal.title,
-                              subtitle: goal.subtitle, selected: app.profile.goal == goal) {
-                        app.update { $0.goal = goal }
-                    }
-                    .arrive(1 + Double(index), .slide)
-                }
-            }
-            .padding(20)
-            Spacer()
-        }
-        .background(Theme.bg.ignoresSafeArea())
-        .foregroundStyle(Theme.ink)
-        .presentationDetents([.medium, .large])
-    }
-}
-
 private struct PrivacySheet: View {
     @Environment(\.dismiss) private var dismiss
 
     private let items = [
         ("Your voice", "If you record it, your voice is sent to ElevenLabs to create a voice copy. The recording is deleted once the copy works. The copy only ever speaks messages we write."),
-        ("Your answers", "Your goal, your reasons and your check-ins are sent to an AI writing service so each message can be written for you."),
+        ("Your answers", "What you tell us in setup, how you say you're doing each day, your check-ins and what you think of your messages are kept on our server. They are sent to an AI writing service so each message can be written for you."),
+        ("Your faith and other private things", "We only know them if you tell us, and every such question can be skipped. We never guess them, and nothing about faith is used unless you say yes to it."),
         ("Your purchases", "Apple handles payment. We never see your card, and the app asks Apple whether your subscription is active."),
         ("No tracking", "The app has no ads and no analytics, and nothing is shared for advertising."),
-        ("Your control", "Delete your voice or your whole account in Settings at any time. Deleting your account deletes your voice too.")
+        ("Your control", "Read, change or remove anything we know about you in Settings, under What I know about you. Delete your voice or your whole account at any time. Deleting your account deletes your voice too.")
     ]
 
     var body: some View {

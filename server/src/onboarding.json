@@ -1,0 +1,1450 @@
+{
+  "version": 1,
+  "questions": [
+    {
+      "id": "priorities",
+      "kind": "choice",
+      "label": "What needs attention",
+      "title": "What needs your attention most right now?",
+      "options": [
+        {
+          "id": "faith",
+          "title": "Faith and spirituality",
+          "icon": "book.fill"
+        },
+        {
+          "id": "work",
+          "title": "Career and work",
+          "icon": "briefcase.fill"
+        },
+        {
+          "id": "money",
+          "title": "Money and freedom",
+          "icon": "key.fill"
+        },
+        {
+          "id": "love",
+          "title": "Relationships and love",
+          "icon": "heart.fill"
+        },
+        {
+          "id": "mind",
+          "title": "Peace of mind",
+          "icon": "wind"
+        },
+        {
+          "id": "habits",
+          "title": "Discipline and habits",
+          "icon": "checklist"
+        },
+        {
+          "id": "body",
+          "title": "Health and fitness",
+          "icon": "figure.walk"
+        },
+        {
+          "id": "learning",
+          "title": "Studying and learning",
+          "icon": "graduationcap.fill"
+        },
+        {
+          "id": "purpose",
+          "title": "Purpose and direction",
+          "icon": "safari.fill"
+        },
+        {
+          "id": "family",
+          "title": "Family and friends",
+          "icon": "house.fill"
+        }
+      ],
+      "detail": "Pick up to three. Start with the one that matters most: it decides what I ask next.",
+      "max": 3,
+      "other": true,
+      "otherPlaceholder": "Something else that matters to you"
+    },
+    {
+      "id": "goal",
+      "kind": "screen"
+    },
+    {
+      "id": "account",
+      "kind": "screen"
+    },
+    {
+      "id": "now",
+      "kind": "choice",
+      "label": "How life feels",
+      "title": "How does life feel right now?",
+      "options": [
+        {
+          "id": "good",
+          "title": "Good, and I want more from it"
+        },
+        {
+          "id": "full",
+          "title": "Full. I'm stretched thin"
+        },
+        {
+          "id": "stuck",
+          "title": "Stuck. Every day looks the same"
+        },
+        {
+          "id": "heavy",
+          "title": "Heavy. I'm carrying a lot"
+        },
+        {
+          "id": "restart",
+          "title": "I'm starting over"
+        },
+        {
+          "id": "unsure",
+          "title": "Hard to say"
+        }
+      ],
+      "detail": "There is no right answer.",
+      "optional": true,
+      "other": true,
+      "otherPlaceholder": "Say it your own way"
+    },
+    {
+      "id": "faithTradition",
+      "kind": "choice",
+      "label": "Faith",
+      "title": "Is there a faith you call your own?",
+      "options": [
+        {
+          "id": "christian",
+          "title": "Christian"
+        },
+        {
+          "id": "muslim",
+          "title": "Muslim"
+        },
+        {
+          "id": "jewish",
+          "title": "Jewish"
+        },
+        {
+          "id": "spiritual",
+          "title": "Spiritual, not religious"
+        },
+        {
+          "id": "searching",
+          "title": "Still searching"
+        },
+        {
+          "id": "private",
+          "title": "I'd rather not say"
+        }
+      ],
+      "showIf": [
+        {
+          "question": "priorities",
+          "any": [
+            "faith"
+          ]
+        }
+      ],
+      "optional": true,
+      "detail": "I ask so I never guess. You can skip this, change it or remove it.",
+      "other": true,
+      "otherPlaceholder": "Another faith"
+    },
+    {
+      "id": "faithUse",
+      "kind": "choice",
+      "label": "Faith in your messages",
+      "title": "Should your faith be part of your messages?",
+      "options": [
+        {
+          "id": "yes",
+          "title": "Yes, draw on scripture",
+          "detail": "A story or passage, and what it means for today"
+        },
+        {
+          "id": "light",
+          "title": "A light touch",
+          "detail": "Now and then, in a sentence"
+        },
+        {
+          "id": "no",
+          "title": "No, keep it out",
+          "detail": "Nothing religious in your messages"
+        }
+      ],
+      "showIf": [
+        {
+          "question": "priorities",
+          "any": [
+            "faith"
+          ]
+        },
+        {
+          "question": "faithTradition",
+          "any": [
+            "christian",
+            "muslim",
+            "jewish",
+            "spiritual",
+            "searching",
+            "other"
+          ]
+        }
+      ],
+      "optional": true
+    },
+    {
+      "id": "faithHard",
+      "kind": "choice",
+      "label": "What is hard about faith",
+      "title": "What has been hard lately?",
+      "options": [
+        {
+          "id": "prayer",
+          "title": "Praying regularly"
+        },
+        {
+          "id": "reading",
+          "title": "Reading scripture"
+        },
+        {
+          "id": "consistent",
+          "title": "Staying consistent"
+        },
+        {
+          "id": "doubt",
+          "title": "Doubts and questions"
+        },
+        {
+          "id": "distant",
+          "title": "Feeling far from God"
+        },
+        {
+          "id": "guilt",
+          "title": "Feeling I'm not good enough"
+        }
+      ],
+      "showIf": [
+        {
+          "question": "priorities",
+          "any": [
+            "faith"
+          ]
+        }
+      ],
+      "optional": true,
+      "max": 3,
+      "other": true,
+      "otherPlaceholder": "Something else"
+    },
+    {
+      "id": "faithStory",
+      "kind": "text",
+      "label": "A story that gives strength",
+      "title": "Whose story gives you strength?",
+      "placeholder": "Peter, because he fell and still got back up...",
+      "showIf": [
+        {
+          "question": "priorities",
+          "any": [
+            "faith"
+          ]
+        },
+        {
+          "question": "faithUse",
+          "any": [
+            "yes"
+          ]
+        }
+      ],
+      "onlyIfFirst": {
+        "question": "priorities",
+        "choice": "faith"
+      },
+      "optional": true,
+      "detail": "A person, a passage or a moment from your faith."
+    },
+    {
+      "id": "workHard",
+      "kind": "choice",
+      "label": "What is hard about work",
+      "title": "What is work like for you right now?",
+      "options": [
+        {
+          "id": "trapped",
+          "title": "I feel trapped in the routine"
+        },
+        {
+          "id": "unfulfilled",
+          "title": "It doesn't mean anything to me"
+        },
+        {
+          "id": "pay",
+          "title": "It doesn't pay enough"
+        },
+        {
+          "id": "stalled",
+          "title": "I'm not moving forward"
+        },
+        {
+          "id": "hours",
+          "title": "The hours take everything"
+        },
+        {
+          "id": "people",
+          "title": "The people wear me down"
+        },
+        {
+          "id": "like",
+          "title": "I like it and want to grow"
+        },
+        {
+          "id": "looking",
+          "title": "I'm looking for work"
+        }
+      ],
+      "showIf": [
+        {
+          "question": "priorities",
+          "any": [
+            "work"
+          ]
+        }
+      ],
+      "optional": true,
+      "max": 3,
+      "other": true,
+      "otherPlaceholder": "Something else"
+    },
+    {
+      "id": "workWant",
+      "kind": "choice",
+      "label": "What they want from work",
+      "title": "What would you rather be doing?",
+      "options": [
+        {
+          "id": "grow",
+          "title": "The same work, further along"
+        },
+        {
+          "id": "change",
+          "title": "Different work"
+        },
+        {
+          "id": "own",
+          "title": "Something of my own"
+        },
+        {
+          "id": "less",
+          "title": "Less work, more life"
+        },
+        {
+          "id": "unsure",
+          "title": "I don't know yet"
+        }
+      ],
+      "showIf": [
+        {
+          "question": "priorities",
+          "any": [
+            "work"
+          ]
+        }
+      ],
+      "onlyIfFirst": {
+        "question": "priorities",
+        "choice": "work"
+      },
+      "optional": true,
+      "other": true,
+      "otherPlaceholder": "Describe it"
+    },
+    {
+      "id": "freedom",
+      "kind": "choice",
+      "label": "What freedom means",
+      "title": "What does freedom mean to you?",
+      "options": [
+        {
+          "id": "time",
+          "title": "Deciding how I spend my time"
+        },
+        {
+          "id": "debt",
+          "title": "Not worrying about bills"
+        },
+        {
+          "id": "leave",
+          "title": "Leaving my job"
+        },
+        {
+          "id": "family",
+          "title": "Taking care of my family"
+        },
+        {
+          "id": "build",
+          "title": "Building something that is mine"
+        }
+      ],
+      "showIf": [
+        {
+          "question": "priorities",
+          "any": [
+            "money"
+          ]
+        }
+      ],
+      "optional": true,
+      "max": 2,
+      "other": true,
+      "otherPlaceholder": "Something else"
+    },
+    {
+      "id": "moneyBlock",
+      "kind": "choice",
+      "label": "What holds them back",
+      "title": "What holds you back?",
+      "options": [
+        {
+          "id": "start",
+          "title": "I don't know where to start"
+        },
+        {
+          "id": "fail",
+          "title": "I'm afraid of failing"
+        },
+        {
+          "id": "time",
+          "title": "I have no time left"
+        },
+        {
+          "id": "stop",
+          "title": "I start, then stop"
+        },
+        {
+          "id": "alone",
+          "title": "I'm doing it alone"
+        },
+        {
+          "id": "means",
+          "title": "I have little to start with"
+        }
+      ],
+      "showIf": [
+        {
+          "question": "priorities",
+          "any": [
+            "money"
+          ]
+        }
+      ],
+      "optional": true,
+      "max": 2,
+      "other": true,
+      "otherPlaceholder": "Something else"
+    },
+    {
+      "id": "loveNow",
+      "kind": "choice",
+      "label": "What they are going through",
+      "title": "What are you going through?",
+      "options": [
+        {
+          "id": "heartbreak",
+          "title": "A breakup"
+        },
+        {
+          "id": "lonely",
+          "title": "Feeling alone"
+        },
+        {
+          "id": "conflict",
+          "title": "Conflict with someone I love"
+        },
+        {
+          "id": "open",
+          "title": "I find it hard to open up"
+        },
+        {
+          "id": "better",
+          "title": "I want to love better"
+        },
+        {
+          "id": "private",
+          "title": "I'd rather not say"
+        }
+      ],
+      "showIf": [
+        {
+          "question": "priorities",
+          "any": [
+            "love"
+          ]
+        }
+      ],
+      "optional": true,
+      "detail": "Share only what you want to.",
+      "other": true,
+      "otherPlaceholder": "In your own words"
+    },
+    {
+      "id": "loveWant",
+      "kind": "choice",
+      "label": "What healing looks like",
+      "title": "What would better look like?",
+      "options": [
+        {
+          "id": "peace",
+          "title": "Peace about what happened"
+        },
+        {
+          "id": "respect",
+          "title": "Respecting myself again"
+        },
+        {
+          "id": "trust",
+          "title": "Being able to trust"
+        },
+        {
+          "id": "boundaries",
+          "title": "Saying no when I need to"
+        },
+        {
+          "id": "close",
+          "title": "Feeling close to someone"
+        }
+      ],
+      "showIf": [
+        {
+          "question": "priorities",
+          "any": [
+            "love"
+          ]
+        }
+      ],
+      "optional": true,
+      "max": 2,
+      "other": true,
+      "otherPlaceholder": "Something else"
+    },
+    {
+      "id": "mindHard",
+      "kind": "choice",
+      "label": "What weighs on their mind",
+      "title": "What weighs on you most?",
+      "options": [
+        {
+          "id": "overthinking",
+          "title": "Thinking in circles"
+        },
+        {
+          "id": "pressure",
+          "title": "Too much pressure"
+        },
+        {
+          "id": "confidence",
+          "title": "Not believing in myself"
+        },
+        {
+          "id": "fear",
+          "title": "Fear of getting it wrong"
+        },
+        {
+          "id": "compare",
+          "title": "Comparing myself to others"
+        },
+        {
+          "id": "private",
+          "title": "I'd rather not say"
+        }
+      ],
+      "showIf": [
+        {
+          "question": "priorities",
+          "any": [
+            "mind"
+          ]
+        }
+      ],
+      "optional": true,
+      "max": 2,
+      "other": true,
+      "otherPlaceholder": "Something else"
+    },
+    {
+      "id": "mindHelps",
+      "kind": "choice",
+      "label": "What helps them",
+      "title": "What has helped you before?",
+      "options": [
+        {
+          "id": "talk",
+          "title": "Talking to someone"
+        },
+        {
+          "id": "outside",
+          "title": "Going outside"
+        },
+        {
+          "id": "write",
+          "title": "Writing it down"
+        },
+        {
+          "id": "quiet",
+          "title": "Quiet time alone"
+        },
+        {
+          "id": "music",
+          "title": "Music"
+        },
+        {
+          "id": "busy",
+          "title": "Keeping my hands busy"
+        },
+        {
+          "id": "nothing",
+          "title": "Nothing yet"
+        }
+      ],
+      "showIf": [
+        {
+          "question": "priorities",
+          "any": [
+            "mind"
+          ]
+        }
+      ],
+      "onlyIfFirst": {
+        "question": "priorities",
+        "choice": "mind"
+      },
+      "optional": true,
+      "max": 2,
+      "other": true,
+      "otherPlaceholder": "Something else"
+    },
+    {
+      "id": "habitBlock",
+      "kind": "choice",
+      "label": "What pulls them off track",
+      "title": "What pulls you off track?",
+      "options": [
+        {
+          "id": "phone",
+          "title": "My phone"
+        },
+        {
+          "id": "tired",
+          "title": "Being tired"
+        },
+        {
+          "id": "plan",
+          "title": "Having no clear plan"
+        },
+        {
+          "id": "perfect",
+          "title": "Wanting it perfect"
+        },
+        {
+          "id": "later",
+          "title": "Telling myself later"
+        },
+        {
+          "id": "bored",
+          "title": "Getting bored"
+        }
+      ],
+      "showIf": [
+        {
+          "question": "priorities",
+          "any": [
+            "habits"
+          ]
+        }
+      ],
+      "optional": true,
+      "max": 2,
+      "other": true,
+      "otherPlaceholder": "Something else"
+    },
+    {
+      "id": "followThrough",
+      "kind": "choice",
+      "label": "What helps them follow through",
+      "title": "What helps you follow through?",
+      "options": [
+        {
+          "id": "small",
+          "title": "One clear, small step"
+        },
+        {
+          "id": "challenge",
+          "title": "A challenge"
+        },
+        {
+          "id": "asked",
+          "title": "Someone asking if I did it"
+        },
+        {
+          "id": "progress",
+          "title": "Seeing my progress"
+        },
+        {
+          "id": "reason",
+          "title": "Remembering why"
+        }
+      ],
+      "showIf": [
+        {
+          "question": "priorities",
+          "any": [
+            "habits"
+          ]
+        }
+      ],
+      "onlyIfFirst": {
+        "question": "priorities",
+        "choice": "habits"
+      },
+      "optional": true,
+      "other": true,
+      "otherPlaceholder": "Something else"
+    },
+    {
+      "id": "bodyHard",
+      "kind": "choice",
+      "label": "What is hard about health",
+      "title": "What is the hardest part?",
+      "options": [
+        {
+          "id": "start",
+          "title": "Getting started"
+        },
+        {
+          "id": "time",
+          "title": "Finding the time"
+        },
+        {
+          "id": "energy",
+          "title": "Having the energy"
+        },
+        {
+          "id": "return",
+          "title": "Coming back after a break"
+        },
+        {
+          "id": "how",
+          "title": "Not knowing what to do"
+        },
+        {
+          "id": "alone",
+          "title": "Going alone"
+        }
+      ],
+      "showIf": [
+        {
+          "question": "priorities",
+          "any": [
+            "body"
+          ]
+        }
+      ],
+      "optional": true,
+      "max": 2,
+      "other": true,
+      "otherPlaceholder": "Something else"
+    },
+    {
+      "id": "learnHard",
+      "kind": "choice",
+      "label": "What is hard about learning",
+      "title": "What makes learning hard?",
+      "options": [
+        {
+          "id": "focus",
+          "title": "Staying focused"
+        },
+        {
+          "id": "time",
+          "title": "Finding the time"
+        },
+        {
+          "id": "remember",
+          "title": "Feeling nothing sticks"
+        },
+        {
+          "id": "doubt",
+          "title": "Doubting I can do it"
+        },
+        {
+          "id": "begin",
+          "title": "Sitting down to begin"
+        }
+      ],
+      "showIf": [
+        {
+          "question": "priorities",
+          "any": [
+            "learning"
+          ]
+        }
+      ],
+      "optional": true,
+      "max": 2,
+      "other": true,
+      "otherPlaceholder": "Something else"
+    },
+    {
+      "id": "purposeNow",
+      "kind": "choice",
+      "label": "Where they are with purpose",
+      "title": "Which one sounds like you?",
+      "options": [
+        {
+          "id": "lost",
+          "title": "I don't know what I want"
+        },
+        {
+          "id": "many",
+          "title": "I want too many things"
+        },
+        {
+          "id": "know",
+          "title": "I know, but I'm not doing it"
+        },
+        {
+          "id": "lostit",
+          "title": "I had it, and I lost it"
+        }
+      ],
+      "showIf": [
+        {
+          "question": "priorities",
+          "any": [
+            "purpose"
+          ]
+        }
+      ],
+      "optional": true,
+      "other": true,
+      "otherPlaceholder": "Something else"
+    },
+    {
+      "id": "familyWant",
+      "kind": "choice",
+      "label": "What they want with family",
+      "title": "What do you want more of?",
+      "options": [
+        {
+          "id": "present",
+          "title": "Being fully there"
+        },
+        {
+          "id": "patience",
+          "title": "Patience"
+        },
+        {
+          "id": "time",
+          "title": "Time together"
+        },
+        {
+          "id": "repair",
+          "title": "Repairing something"
+        },
+        {
+          "id": "friends",
+          "title": "Real friends"
+        }
+      ],
+      "showIf": [
+        {
+          "question": "priorities",
+          "any": [
+            "family"
+          ]
+        }
+      ],
+      "optional": true,
+      "max": 2,
+      "other": true,
+      "otherPlaceholder": "Something else"
+    },
+    {
+      "id": "lately",
+      "kind": "text",
+      "label": "What is on their mind",
+      "title": "What has been on your mind lately?",
+      "placeholder": "I'm tired of going to work every day. I feel like...",
+      "optional": true,
+      "followUp": true,
+      "detail": "Say it the way you'd say it to a friend. The microphone on your keyboard works too.",
+      "note": "This goes to our AI service with your earlier answers, except anything about faith, so it can ask you something useful back."
+    },
+    {
+      "id": "why",
+      "kind": "text",
+      "label": "Why it matters",
+      "title": "Why does this matter to you?",
+      "placeholder": "I want to...",
+      "detail": "This is what I'll remind you of on the hard days."
+    },
+    {
+      "id": "stopped",
+      "kind": "text",
+      "label": "What stopped them before",
+      "title": "What got in the way last time?",
+      "placeholder": "Last time I...",
+      "optional": true
+    },
+    {
+      "id": "future",
+      "kind": "text",
+      "label": "The life they want",
+      "title": "A year from now, what would make you proud?",
+      "placeholder": "I'd be proud if...",
+      "optional": true,
+      "detail": "It doesn't have to be big."
+    },
+    {
+      "id": "need",
+      "kind": "choice",
+      "label": "What they need on hard days",
+      "title": "When life gets hard, what do you need from someone?",
+      "options": [
+        {
+          "id": "listen",
+          "title": "To listen without judging"
+        },
+        {
+          "id": "remind",
+          "title": "To remind me what I can do"
+        },
+        {
+          "id": "challenge",
+          "title": "To challenge my excuses"
+        },
+        {
+          "id": "practical",
+          "title": "To help me find a next step"
+        },
+        {
+          "id": "perspective",
+          "title": "To help me see it differently"
+        },
+        {
+          "id": "laugh",
+          "title": "To make me laugh"
+        }
+      ],
+      "max": 2,
+      "optional": true,
+      "other": true,
+      "otherPlaceholder": "Something else"
+    },
+    {
+      "id": "speaker",
+      "kind": "screen"
+    },
+    {
+      "id": "companion",
+      "kind": "choice",
+      "label": "Who the messages feel like",
+      "title": "Who should I feel like?",
+      "options": [
+        {
+          "id": "friend",
+          "title": "A close friend"
+        },
+        {
+          "id": "mentor",
+          "title": "A wise mentor"
+        },
+        {
+          "id": "sibling",
+          "title": "An older brother or sister"
+        },
+        {
+          "id": "coach",
+          "title": "A coach"
+        },
+        {
+          "id": "funny",
+          "title": "The friend who makes me laugh"
+        },
+        {
+          "id": "calm",
+          "title": "A calm, thoughtful companion"
+        }
+      ],
+      "showIf": [
+        {
+          "question": "speaker",
+          "any": [
+            "futureMe"
+          ]
+        }
+      ],
+      "max": 2,
+      "optional": true,
+      "detail": "Pick two if you want a mix.",
+      "other": true,
+      "otherPlaceholder": "Something else"
+    },
+    {
+      "id": "style",
+      "kind": "choice",
+      "label": "How to speak to them",
+      "title": "How should I talk to you?",
+      "options": [
+        {
+          "id": "gentle",
+          "title": "Gently"
+        },
+        {
+          "id": "direct",
+          "title": "Straight to the point"
+        },
+        {
+          "id": "tough",
+          "title": "Tough, because you care"
+        },
+        {
+          "id": "funny",
+          "title": "With humour"
+        },
+        {
+          "id": "deep",
+          "title": "Thoughtful and deep"
+        },
+        {
+          "id": "energy",
+          "title": "With energy"
+        }
+      ],
+      "max": 2,
+      "optional": true,
+      "other": true,
+      "otherPlaceholder": "Something else"
+    },
+    {
+      "id": "schedule",
+      "kind": "screen"
+    },
+    {
+      "id": "summary",
+      "kind": "screen"
+    },
+    {
+      "id": "days",
+      "kind": "choice",
+      "label": "What fills their days",
+      "title": "What fills most of your days?",
+      "options": [
+        {
+          "id": "job",
+          "title": "A job"
+        },
+        {
+          "id": "study",
+          "title": "Studying"
+        },
+        {
+          "id": "own",
+          "title": "My own business"
+        },
+        {
+          "id": "care",
+          "title": "Caring for family"
+        },
+        {
+          "id": "looking",
+          "title": "Looking for work"
+        },
+        {
+          "id": "retired",
+          "title": "I'm retired"
+        }
+      ],
+      "later": true,
+      "optional": true,
+      "max": 2,
+      "other": true,
+      "otherPlaceholder": "Something else"
+    },
+    {
+      "id": "avoid",
+      "kind": "choice",
+      "label": "What to leave out",
+      "title": "What should I never do?",
+      "options": [
+        {
+          "id": "cliche",
+          "title": "Use worn-out quotes"
+        },
+        {
+          "id": "hype",
+          "title": "Shout or hype me up"
+        },
+        {
+          "id": "positive",
+          "title": "Tell me to just be positive"
+        },
+        {
+          "id": "religion",
+          "title": "Mention religion"
+        },
+        {
+          "id": "money",
+          "title": "Talk about money"
+        },
+        {
+          "id": "past",
+          "title": "Bring up the past"
+        }
+      ],
+      "later": true,
+      "optional": true,
+      "max": 6,
+      "other": true,
+      "otherPlaceholder": "Anything else to leave out"
+    },
+    {
+      "id": "length",
+      "kind": "choice",
+      "label": "Message length",
+      "title": "How long should a message be?",
+      "options": [
+        {
+          "id": "short",
+          "title": "Short",
+          "detail": "About 30 seconds"
+        },
+        {
+          "id": "long",
+          "title": "Longer",
+          "detail": "About a minute"
+        }
+      ],
+      "later": true,
+      "optional": true
+    }
+  ],
+  "goals": [
+    {
+      "id": "readBible",
+      "title": "Read the Bible",
+      "icon": "book.fill",
+      "for": [
+        "faith"
+      ],
+      "phrase": "read the Bible regularly",
+      "activity": "reading the Bible",
+      "step": "open your Bible to the page you'll read next, and leave it where you'll see it"
+    },
+    {
+      "id": "readQuran",
+      "title": "Read the Qur'an",
+      "icon": "book.closed.fill",
+      "for": [
+        "faith"
+      ],
+      "phrase": "read the Qur'an regularly",
+      "activity": "reading the Qur'an",
+      "step": "choose the page you'll read next, and set aside five quiet minutes for it"
+    },
+    {
+      "id": "pray",
+      "title": "Pray more often",
+      "icon": "hands.sparkles.fill",
+      "for": [
+        "faith"
+      ],
+      "phrase": "make room for prayer",
+      "activity": "prayer",
+      "step": "find a quiet spot and say one honest sentence in prayer"
+    },
+    {
+      "id": "newWork",
+      "title": "Find work I care about",
+      "icon": "magnifyingglass",
+      "for": [
+        "work",
+        "purpose"
+      ],
+      "phrase": "find work you care about",
+      "activity": "looking for new work",
+      "step": "write down one kind of work you'd be glad to do"
+    },
+    {
+      "id": "growCareer",
+      "title": "Grow in my career",
+      "icon": "chart.line.uptrend.xyaxis",
+      "for": [
+        "work"
+      ],
+      "phrase": "grow in your work",
+      "activity": "growing your career",
+      "step": "write down the one skill you want to use more this month"
+    },
+    {
+      "id": "project",
+      "title": "Finish a project",
+      "icon": "hammer.fill",
+      "for": [
+        "work",
+        "money",
+        "purpose",
+        "habits"
+      ],
+      "phrase": "finish your project",
+      "activity": "your project",
+      "step": "open your project and write down the very next step"
+    },
+    {
+      "id": "business",
+      "title": "Start my own business",
+      "icon": "storefront.fill",
+      "for": [
+        "money",
+        "work"
+      ],
+      "phrase": "start something of your own",
+      "activity": "building your business",
+      "step": "write down the next small question your idea needs answered"
+    },
+    {
+      "id": "sideWork",
+      "title": "Build something on the side",
+      "icon": "laptopcomputer",
+      "for": [
+        "money"
+      ],
+      "phrase": "build something on the side",
+      "activity": "your side project",
+      "step": "set a timer for ten minutes and start on the smallest piece"
+    },
+    {
+      "id": "budget",
+      "title": "Get my money in order",
+      "icon": "tray.full.fill",
+      "for": [
+        "money",
+        "habits"
+      ],
+      "phrase": "get your money in order",
+      "activity": "sorting out your money",
+      "step": "write down one thing you spent money on today"
+    },
+    {
+      "id": "heal",
+      "title": "Heal from a breakup",
+      "icon": "bandage.fill",
+      "for": [
+        "love",
+        "mind"
+      ],
+      "phrase": "look after yourself again",
+      "activity": "looking after yourself",
+      "step": "write one honest sentence about how today feels"
+    },
+    {
+      "id": "closer",
+      "title": "Be closer to someone",
+      "icon": "heart.fill",
+      "for": [
+        "love",
+        "family"
+      ],
+      "phrase": "be closer to the people you love",
+      "activity": "the people you love",
+      "step": "send one short message to someone you care about"
+    },
+    {
+      "id": "calm",
+      "title": "Have a calmer mind",
+      "icon": "wind",
+      "for": [
+        "mind"
+      ],
+      "phrase": "give your mind some quiet",
+      "activity": "a quiet moment",
+      "step": "sit down for two minutes with your phone in another room"
+    },
+    {
+      "id": "confidence",
+      "title": "Believe in myself more",
+      "icon": "sparkles",
+      "for": [
+        "mind",
+        "purpose"
+      ],
+      "phrase": "trust yourself more",
+      "activity": "building your confidence",
+      "step": "write down one thing you handled well this week"
+    },
+    {
+      "id": "routine",
+      "title": "Keep a steady routine",
+      "icon": "calendar",
+      "for": [
+        "habits"
+      ],
+      "phrase": "keep a steady routine",
+      "activity": "your routine",
+      "step": "choose the first thing you'll do, and put what it needs in front of you"
+    },
+    {
+      "id": "lessPhone",
+      "title": "Spend less time on my phone",
+      "icon": "iphone.slash",
+      "for": [
+        "habits",
+        "mind"
+      ],
+      "phrase": "spend less time on your phone",
+      "activity": "being off your phone",
+      "step": "put your phone in another room for the next twenty minutes"
+    },
+    {
+      "id": "consistent",
+      "title": "Exercise every week",
+      "icon": "figure.run",
+      "for": [
+        "body",
+        "habits"
+      ],
+      "phrase": "exercise every week",
+      "activity": "training",
+      "step": "put your training shoes by the door",
+      "sport": true
+    },
+    {
+      "id": "loseWeight",
+      "title": "Get moving again",
+      "icon": "figure.walk",
+      "for": [
+        "body"
+      ],
+      "phrase": "start moving again",
+      "activity": "moving your body",
+      "step": "put your shoes by the door",
+      "sport": true
+    },
+    {
+      "id": "buildMuscle",
+      "title": "Get stronger",
+      "icon": "dumbbell.fill",
+      "for": [
+        "body"
+      ],
+      "phrase": "get stronger",
+      "activity": "training",
+      "step": "pack your bag and put it by the door",
+      "sport": true
+    },
+    {
+      "id": "event",
+      "title": "Train for an event",
+      "icon": "flag.checkered",
+      "for": [
+        "body"
+      ],
+      "phrase": "train for your big day",
+      "activity": "training",
+      "step": "put your training shoes by the door",
+      "sport": true
+    },
+    {
+      "id": "exam",
+      "title": "Study for an exam",
+      "icon": "graduationcap.fill",
+      "for": [
+        "learning"
+      ],
+      "phrase": "study for your exam",
+      "activity": "studying",
+      "step": "open your notes to the page you'll start from"
+    },
+    {
+      "id": "language",
+      "title": "Learn a language",
+      "icon": "character.bubble.fill",
+      "for": [
+        "learning"
+      ],
+      "phrase": "learn a new language",
+      "activity": "learning the language",
+      "step": "learn one new word and say it out loud three times"
+    },
+    {
+      "id": "readMore",
+      "title": "Read more",
+      "icon": "books.vertical.fill",
+      "for": [
+        "learning",
+        "habits"
+      ],
+      "phrase": "read more",
+      "activity": "reading",
+      "step": "put your book where you'll sit down later"
+    },
+    {
+      "id": "skill",
+      "title": "Learn a new skill",
+      "icon": "wrench.and.screwdriver.fill",
+      "for": [
+        "learning",
+        "work"
+      ],
+      "phrase": "learn a new skill",
+      "activity": "practising your skill",
+      "step": "set out what you need to practise for ten minutes"
+    },
+    {
+      "id": "direction",
+      "title": "Find my direction",
+      "icon": "safari.fill",
+      "for": [
+        "purpose"
+      ],
+      "phrase": "find your direction",
+      "activity": "working out what you want",
+      "step": "write down one thing you'd do more of if nobody was watching"
+    },
+    {
+      "id": "create",
+      "title": "Make something of my own",
+      "icon": "paintbrush.fill",
+      "for": [
+        "purpose",
+        "love"
+      ],
+      "phrase": "make something of your own",
+      "activity": "making something",
+      "step": "put your tools where you'll see them, ready to start"
+    },
+    {
+      "id": "present",
+      "title": "Be more present at home",
+      "icon": "house.fill",
+      "for": [
+        "family"
+      ],
+      "phrase": "be more present at home",
+      "activity": "your family",
+      "step": "put your phone away for the first ten minutes you're together"
+    },
+    {
+      "id": "friends",
+      "title": "See my friends more",
+      "icon": "person.2.fill",
+      "for": [
+        "family"
+      ],
+      "phrase": "make time for your friends",
+      "activity": "your friends",
+      "step": "write to one friend and suggest a day"
+    }
+  ]
+}

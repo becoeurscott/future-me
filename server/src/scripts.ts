@@ -1,18 +1,21 @@
-import { goalPhrase, greeting, speakerTitle, type Profile, type Situation } from "./types.ts";
+import { faithOf, goalOf, greeting, speakerTitle, type Profile, type Situation } from "./types.ts";
 
 // The built-in scripts. They are used when the AI writer is not configured, fails, or returns
 // something that breaks the rules. Every one follows the same rules as the writer: no shame, no
 // promised results, no diet or medical advice, and one small action at the end.
+//
+// They fit any goal: {activity} and {step} are filled in from it. ScriptLibrary.swift in the app has
+// the same words for when there is no server: change both together.
 
 const bodies: Record<Exclude<Situation, "dayOne">, string> = {
   gymDay:
-    "Today is a training day, and I know part of you is weighing it up. The session doesn't have to be impressive. It only has to happen. The ordinary days, the ones where you go in, do the work and go home, are the ones that add up. I'm prouder of you for those than for any big one.",
+    "Today is one of your days for {activity}, and I know part of you is weighing it up. It doesn't have to be impressive. It only has to happen. The ordinary days, the ones where you show up, do a little and get on with your life, are the ones that add up. I'm prouder of you for those than for any big one.",
   afterMiss:
     "You missed a day. That's all it was: one day. It says nothing about who you are, and it doesn't undo what you've built. What matters is the next step, and that one is still yours. Coming back after a miss is the real habit. Nobody who keeps going has a clean record. They just start again a little sooner each time.",
   onStreak:
     "Look at what you've been doing. Day after day, you've shown up, and nobody had to push you. That isn't luck. That's you. Don't make today special. Make it ordinary, the way the others were. I know it didn't feel like much while you were doing it. Most of those days were plain, and a few were hard. You came anyway, and that's the part I trust.",
   restDay:
-    "Today there's nothing to train. Rest is part of the plan, not a gap in it. Let today be easy, and enjoy something that has nothing to do with the gym. Your body does its quiet work on days like this, and so does your head. You haven't lost anything by stopping. You're keeping a promise to come back fresh.",
+    "Nothing is asked of you today. This isn't one of your days for {activity}, and rest is part of the plan, not a gap in it. Let today be easy, and enjoy something that has nothing to do with your goal. Your mind does its quiet work on days like this. You haven't lost anything by stopping. You're keeping a promise to come back fresh.",
   struggling:
     "I can hear that right now is hard. You don't have to fix the whole day, and you don't have to feel strong to take one small step. Breathe out slowly. I'm right here, and I'm not going anywhere. Hard moments pass, even when it doesn't feel like they will. You've come through every one of them so far.",
 };
@@ -41,10 +44,10 @@ const faithLines: Record<Exclude<Situation, "dayOne">, string[]> = {
 };
 
 const actions: Record<Exclude<Situation, "dayOne">, string> = {
-  gymDay: "One thing right now: pack your bag and put it by the door.",
-  afterMiss: "One thing: decide what time you'll go today, and say it out loud.",
-  onStreak: "One thing: lay out your kit before you do anything else.",
-  restDay: "One small thing: look at your next training day and decide what time you'll go.",
+  gymDay: "One thing right now: {step}.",
+  afterMiss: "One thing: decide what time you'll start today, and say it out loud.",
+  onStreak: "One thing: {step}.",
+  restDay: "One small thing: look at your next planned day and decide what time you'll start.",
   struggling: "One thing: drink a glass of water, then stand by a window for a minute.",
 };
 
@@ -54,26 +57,37 @@ function opener(profile: Profile): string {
     : `${greeting(profile)}. It's you, a year from now.`;
 }
 
+/** The Bible lines are only for people who chose Christian and said yes to faith in their messages. */
+const bible = (profile: Profile) => {
+  const faith = faithOf(profile);
+  return faith.use !== "off" && faith.tradition === "christian";
+};
+
+const fill = (text: string, profile: Profile) => {
+  const goal = goalOf(profile);
+  return text.replace("{activity}", goal.activity).replace("{step}", goal.step);
+};
+
 export function fallbackScript(situation: Situation, profile: Profile, variant: number): { script: string; theme: string } {
   if (situation === "dayOne") {
     const reason = profile.why.replace(/[.!?]+$/, "");
     const why = reason ? `You told me why it matters. You said: ${reason}.` : "You know why it matters, even if it's hard to put into words.";
     const parts = [
       profile.speaker.kind === "someone" ? `${opener(profile)} I'm glad you asked me to be here for this.` : opener(profile),
-      `You've decided to ${goalPhrase[profile.goal]}. ${why} You don't need a perfect week. You need today, and then the next one. I'll be here for each of them.`,
+      `${goalOf(profile).said} ${why} You don't need a perfect week. You need today, and then the next one. Some days will be easy and some won't, and both kinds count. I'll be here for each of them.`,
     ];
-    if (profile.faith) {
+    if (bible(profile)) {
       parts.push("Pray over this, and then move. Prayer and action belong together. James says faith without works is dead, so we'll do both, every day.");
     }
-    parts.push("One thing for today: put your training shoes by the door. I'll talk to you tomorrow.");
+    parts.push(fill("One thing for today: {step}. I'll talk to you tomorrow.", profile));
     return { script: parts.join(" "), theme: "day one" };
   }
-  const parts = [opener(profile), bodies[situation]];
-  if (profile.faith) {
+  const parts = [opener(profile), fill(bodies[situation], profile)];
+  if (bible(profile)) {
     const lines = faithLines[situation];
     parts.push(lines[Math.abs(variant) % lines.length]!);
   }
-  parts.push(actions[situation]);
+  parts.push(fill(actions[situation], profile));
   return { script: parts.join(" "), theme: `${situation} basics` };
 }
 
@@ -85,7 +99,7 @@ export function recapScript(profile: Profile, week: { trained: number; planned: 
       ? "Every one of them. Notice how ordinary that felt. That's the point."
       : "Some days went another way, and that's part of a real week.";
   const start = profile.firstName ? `${profile.firstName}, here's` : "Here's";
-  return `${start} your week. So far you've trained ${week.trained} of the ${week.planned} days you planned. ${middle} Next week, keep the same days. One small thing: choose the time of your first session now.`;
+  return `${start} your week. So far you've shown up on ${week.trained} of the ${week.planned} days you planned. ${middle} Next week, keep the same days. One small thing: decide now what time you'll start on the first one.`;
 }
 
 /** The line each voice in the picker says, so the user hears it as their person. It names no one. */

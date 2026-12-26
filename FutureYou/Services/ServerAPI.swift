@@ -205,9 +205,10 @@ final class ServerAPI: FutureYouAPI, RemoteAudio {
             speaker["voiceId"] = id
             if let name = profile.speaker.voiceName { speaker["voiceName"] = String(name.prefix(80)) }
         }
-        return [
+        var body: [String: Any] = [
             "firstName": String(profile.firstName.prefix(40)),
-            "goal": (profile.goal ?? .consistent).rawValue,
+            "goal": profile.goal ?? "consistent",
+            "goalText": String(profile.goalText.prefix(120)),
             "why": String(profile.why.prefix(600)),
             "stoppedBefore": String(profile.stoppedBefore.prefix(600)),
             "trainingDays": profile.trainingDays.sorted(),
@@ -218,8 +219,70 @@ final class ServerAPI: FutureYouAPI, RemoteAudio {
             "timeZone": TimeZone.current.identifier,
             "faith": profile.faith,
             "voiceMode": profile.voiceMode.rawValue,
-            "speaker": speaker
+            "speaker": speaker,
+            "answers": json(profile.currentAnswers),
+            "followUps": profile.followUps.filter { !$0.typed.isEmpty }.prefix(4).map {
+                ["question": String($0.question.prefix(240)), "answer": String($0.typed.prefix(400))]
+            }
         ]
+        if let hour = profile.activityHour {
+            body["activityHour"] = hour
+            body["activityMinute"] = profile.activityMinute ?? 0
+        }
+        return body
+    }
+
+    private static func json(_ answers: [String: Answer]) -> [String: Any] {
+        answers.mapValues { ["choices": $0.choices, "text": String($0.typed.prefix(600))] as [String: Any] }
+    }
+
+    // MARK: Setup questions
+
+    func setupQuestions() async throws -> Data? {
+        try await send("GET", "/onboarding", signedIn: false, timeout: 5)
+    }
+
+    func followUps(to question: Question, text: String, profile: Profile) async throws -> [FollowUp] {
+        var known = profile.currentAnswers
+        known[question.id] = nil
+        let body = Self.object(try await send("POST", "/onboarding/follow-up",
+                                              json: ["question": question.id, "text": String(text.prefix(600)), "answered": Self.json(known)], timeout: 25))
+        return (body["questions"] as? [[String: Any]] ?? []).compactMap { item in
+            guard let question = item["question"] as? String else { return nil }
+            return FollowUp(question: question, options: item["options"] as? [String] ?? [])
+        }
+    }
+
+    // MARK: How are you really doing?
+
+    private static func note(_ raw: Any?) -> DailyNote? {
+        guard let raw = raw as? [String: Any], let text = raw["id"] as? String, let id = UUID(uuidString: text) else { return nil }
+        return DailyNote(id: id, day: raw["day"] as? String ?? "", mood: (raw["mood"] as? String).flatMap(Mood.init), text: raw["text"] as? String ?? "")
+    }
+
+    func addNote(mood: Mood?, text: String) async throws -> (note: DailyNote, replaced: UUID?) {
+        var json: [String: Any] = ["text": String(text.prefix(600))]
+        if let mood { json["mood"] = mood.rawValue }
+        let body = Self.object(try await send("POST", "/notes", json: json))
+        guard let note = Self.note(body["note"]) else { throw ServerError.refused(status: 200, code: nil, problem: nil) }
+        return (note, (body["replaced"] as? String).flatMap(UUID.init))
+    }
+
+    func remembered() async throws -> (notes: [DailyNote], recording: String) {
+        let body = Self.object(try await send("GET", "/notes"))
+        return ((body["notes"] as? [Any] ?? []).compactMap(Self.note), body["recording"] as? String ?? "")
+    }
+
+    func forgetRecording() async throws {
+        _ = try await send("DELETE", "/voice/transcript")
+    }
+
+    func changeNote(_ id: UUID, text: String) async throws {
+        _ = try await send("PUT", "/notes/\(id.uuidString.lowercased())", json: ["text": String(text.prefix(600))])
+    }
+
+    func deleteNote(_ id: UUID) async throws {
+        _ = try await send("DELETE", "/notes/\(id.uuidString.lowercased())")
     }
 
     // MARK: Voice
@@ -285,6 +348,10 @@ final class ServerAPI: FutureYouAPI, RemoteAudio {
         _ = try await send("POST", "/messages/\(id.uuidString.lowercased())/favourite", json: ["favourite": on])
     }
 
+    func setFeedback(_ id: UUID, _ feedback: MessageFeedback?) async throws {
+        _ = try await send("POST", "/messages/\(id.uuidString.lowercased())/feedback", json: ["feedback": feedback.map { $0.rawValue as Any } ?? NSNull()])
+    }
+
     private static let situations: [String: Situation] = [
         "dayOne": .dayOne, "gymDay": .gymDay, "afterMiss": .afterMiss,
         "onStreak": .onStreak, "restDay": .restDay, "struggling": .struggling
@@ -308,7 +375,8 @@ final class ServerAPI: FutureYouAPI, RemoteAudio {
             script: script,
             listened: heardAt != nil,
             heardOn: raw["countsForStreak"] as? Bool == true ? heardAt : nil,
-            favourite: raw["favourite"] as? Bool ?? false
+            favourite: raw["favourite"] as? Bool ?? false,
+            feedback: (raw["feedback"] as? String).flatMap(MessageFeedback.init)
         )
     }
 

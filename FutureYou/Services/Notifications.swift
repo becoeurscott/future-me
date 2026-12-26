@@ -1,6 +1,6 @@
 import UserNotifications
 
-/// Alerts for the day: one when each message arrives, then reminders that say how much of the day
+/// Alerts for the day: one when each message arrives, one at the time set aside for the goal, then reminders that say how much of the day
 /// is left. A notification cannot show a ticking clock, so each reminder states the time left when
 /// it is sent; the live countdown is on the widget and on Home.
 ///
@@ -15,14 +15,14 @@ enum DailyAlert {
         profile.speaker.isSomeone ? "\(profile.speaker.title) left you a message." : "Your future self left you a message."
     }
 
-    static func requestAndRefresh(profile: Profile, heardToday: Bool, streak: Int) async -> Bool {
+    static func requestAndRefresh(profile: Profile, heardToday: Bool, doneToday: Bool = false, streak: Int) async -> Bool {
         let center = UNUserNotificationCenter.current()
         let granted = (try? await center.requestAuthorization(options: [.alert, .sound, .badge])) ?? false
-        if granted { await refresh(profile: profile, heardToday: heardToday, streak: streak) }
+        if granted { await refresh(profile: profile, heardToday: heardToday, doneToday: doneToday, streak: streak) }
         return granted
     }
 
-    static func refresh(profile: Profile, heardToday: Bool, streak: Int) async {
+    static func refresh(profile: Profile, heardToday: Bool, doneToday: Bool, streak: Int) async {
         let center = UNUserNotificationCenter.current()
         let settings = await center.notificationSettings()
         guard settings.authorizationStatus == .authorized else { return }
@@ -36,6 +36,12 @@ enum DailyAlert {
             for (index, minutes) in profile.messageMinutes.enumerated() {
                 guard let time = Day.calendar.date(byAdding: .minute, value: minutes, to: day), time > now else { continue }
                 await add("message.\(offset).\(index)", title: "Morrow me", body: messageLine(for: profile), at: time)
+            }
+
+            // The time set aside for the goal. The goal itself stays off the lock screen.
+            if let hour = profile.activityHour, profile.trainingDays.contains(Day.index(of: day)), !(offset == 0 && doneToday),
+               let time = Day.calendar.date(byAdding: .minute, value: hour * 60 + (profile.activityMinute ?? 0), to: day), time > now {
+                await add("activity.\(offset)", title: "It's your time", body: "You set this time aside for your goal. A small start counts.", at: time)
             }
 
             // Today's reminders stop once a message has been heard.

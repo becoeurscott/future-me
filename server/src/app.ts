@@ -6,12 +6,13 @@ import { issueSession, readSession, verifyAppleToken } from "./auth.ts";
 import { config } from "./config.ts";
 import { addDays, localDay, localMinutes, lostStreak, messageMinutes, streak, trainingStreak, weekdayIndex } from "./day.ts";
 import type { DB } from "./db.ts";
+import { answersWithoutFaith, catalogueFile, findQuestion } from "./questions.ts";
 import { needsSupport, supportResources } from "./safety.ts";
 import { recapScript, sampleLine } from "./scripts.ts";
-import { profileSchema, type Profile, type Situation } from "./types.ts";
+import { profileSchema, typedText, type Profile, type Situation } from "./types.ts";
 import { cloneVoice, removeVoice, speak, speechKey, transcribe, voiceConfigured, VoiceError } from "./voice.ts";
 import { currentVoiceId, isReadyVoice, readyVoices, standardVoiceId, withCurrentVoice } from "./voices.ts";
-import { writeMessage } from "./writer.ts";
+import { askBack, writeMessage } from "./writer.ts";
 
 declare module "fastify" {
   interface FastifyRequest {
@@ -29,10 +30,14 @@ interface MessageRow {
   heard_at: Date | null;
   heard_day: string | null;
   favourite: boolean;
+  feedback: string | null;
   created_at: Date;
 }
 
 const onDemandPerDay = 2;
+/** Each of these costs an AI call, so a person can only do so many a day. */
+const followUpsPerDay = 6;
+const notesPerDay = 10;
 const consentVersion = "2026-12-v2";
 
 /** Builds the HTTP server. The phone talks only to this; the keys for Claude and ElevenLabs stay here. */
@@ -91,11 +96,22 @@ export async function buildApp(db: DB, options: { logger?: boolean; now?: () => 
     heardAt: row.heard_at,
     countsForStreak: row.heard_day !== null && row.heard_day === row.day,
     favourite: row.favourite,
+    feedback: row.feedback,
     createdAt: row.created_at,
     audio: `/messages/${row.id}/audio`,
   });
 
-  const messageColumns = "id, day, slot, situation, script, theme, heard_at, heard_day, favourite, created_at";
+  const messageColumns = "id, day, slot, situation, script, theme, heard_at, heard_day, favourite, feedback, created_at";
+
+  /** Counts one use. False when today's limit is reached. */
+  async function spend(userId: string, day: string, kind: string, limit: number): Promise<boolean> {
+    const rows = await db.query(
+      `insert into usage (user_id, day, kind, count) values ($1, $2, $3, 1)
+       on conflict (user_id, day, kind) do update set count = usage.count + 1 where usage.count < $4 returning count`,
+      [userId, day, kind, limit],
+    );
+    return rows.length > 0;
+  }
 
   /** Which kind of day today is for this user. */
   async function situationFor(userId: string, profile: Profile, today: string): Promise<{ situation: Situation; trained: Set<string> }> {
@@ -118,7 +134,7 @@ export async function buildApp(db: DB, options: { logger?: boolean; now?: () => 
   /** Writes one message and stores it. If the same slot was written meanwhile, that one is returned. */
   async function createMessage(userId: string, profile: Profile, situation: Situation, slot: number | null, today: string, trained: Set<string>): Promise<MessageRow> {
     const since = addDays(today, -7);
-    const [{ heard, restored }, checkIns, themes, voice, ideas] = await Promise.all([
+    const [{ heard, restored }, checkIns, themes, voice, ideas, notes, feedback] = await Promise.all([
       streakDays(userId),
       db.query<{ day: string; trained: boolean; feeling: string | null; obstacle: string | null }>(
         "select day, trained, feeling, obstacle from checkins where user_id = $1 and day >= $2 order by day desc",
@@ -127,6 +143,8 @@ export async function buildApp(db: DB, options: { logger?: boolean; now?: () => 
       db.query<{ theme: string }>("select theme from messages where user_id = $1 and day >= $2 and theme <> ''", [userId, since]),
       db.query<{ about_me: string }>("select about_me from voices where user_id = $1", [userId]),
       db.query<{ idea: string }>("select idea from ideas order by random() limit 3"),
+      db.query<{ day: string; mood: string | null; text: string }>("select day, mood, text from notes where user_id = $1 order by created_at desc limit 12", [userId]),
+      db.query<{ theme: string; feedback: string }>("select theme, feedback from messages where user_id = $1 and feedback is not null order by created_at desc limit 6", [userId]),
     ]);
 
     const written = await writeMessage(
@@ -137,6 +155,9 @@ export async function buildApp(db: DB, options: { logger?: boolean; now?: () => 
         aboutMe: voice[0]?.about_me ?? "",
         listeningStreak: streak(heard, restored, today),
         trainingStreak: trainingStreak(trained, profile.trainingDays, today),
+        daysDone: trained.size,
+        notes: notes.map((note) => (note.day === today ? { ...note, day: `${note.day} (today)` } : note)),
+        feedback,
         recentCheckIns: checkIns,
         recentThemes: themes.map((row) => row.theme),
         ideas: ideas.map((row) => row.idea),
@@ -254,6 +275,9 @@ export async function buildApp(db: DB, options: { logger?: boolean; now?: () => 
     return { ok: true };
   });
 
+  // The setup questions. Nothing personal: the app reads them before anyone has signed in.
+  app.get("/onboarding", async (_request, reply) => reply.header("cache-control", "public, max-age=300").send(catalogueFile));
+
   // MARK: Signed-in routes
 
   await app.register(async (api) => {
@@ -293,13 +317,87 @@ export async function buildApp(db: DB, options: { logger?: boolean; now?: () => 
       const profile = withCurrentVoice(parsed.data);
 
       // Text about self-harm or not eating gets support resources, and is not saved for the writer.
-      if (needsSupport([profile.why, profile.stoppedBefore, profile.speaker.personality].join(" "))) {
+      if (needsSupport(typedText(profile))) {
         return fail(reply, 422, "support", { resources: supportResources });
       }
       // A chosen voice must be one of the ready-made ones, never someone else's voice copy.
       if (profile.speaker.voiceId && voiceConfigured() && !isReadyVoice(profile.speaker.voiceId)) return fail(reply, 422, "unknown_voice");
       await saveProfile(request.userId, profile);
       return { profile };
+    });
+
+    // Setup: a question or two back about something the person wrote. Nothing is stored here.
+    api.post("/onboarding/follow-up", async (request, reply) => {
+      const body = z
+        .object({
+          question: z.string().max(40),
+          text: z.string().trim().min(1).max(600),
+          answered: z.record(z.string().max(40), z.object({ choices: z.array(z.string().max(40)).max(12).default([]), text: z.string().trim().max(600).default("") })).default({}),
+        })
+        .safeParse(request.body);
+      const question = body.success ? findQuestion(body.data.question) : undefined;
+      if (!body.success || !question?.followUp) return fail(reply, 400, "invalid_request");
+      if (needsSupport(body.data.text)) return fail(reply, 422, "support", { resources: supportResources });
+      if (!(await spend(request.userId, now().toISOString().slice(0, 10), "follow-up", followUpsPerDay))) return { questions: [] };
+      const already = answersWithoutFaith(body.data.answered);
+      return { questions: await askBack(question.title, body.data.text, already, (note) => app.log.warn(note)) };
+    });
+
+    // "How are you really doing?" and what the app remembers
+
+    const noteBody = z.object({ mood: z.enum(["good", "steady", "tired", "low", "overwhelmed"]).nullish(), text: z.string().trim().max(600).default("") });
+    const noteColumns = "id, day, mood, text";
+
+    api.post("/notes", async (request, reply) => {
+      const body = noteBody.safeParse(request.body);
+      if (!body.success || (!body.data.mood && !body.data.text)) return fail(reply, 400, "invalid_request");
+      if (needsSupport(body.data.text)) return fail(reply, 422, "support", { resources: supportResources });
+      const profile = await requireProfile(request.userId, reply);
+      if (!profile) return;
+      const { today } = clock(profile);
+      if (!(await spend(request.userId, today, "note", notesPerDay))) return fail(reply, 429, "daily_limit_reached");
+      const [note] = await db.query(
+        `insert into notes (id, user_id, day, mood, text) values ($1, $2, $3, $4, $5) returning ${noteColumns}`,
+        [randomUUID(), request.userId, today, body.data.mood ?? null, body.data.text],
+      );
+
+      // A message that is waiting to be heard is written again with this in mind, once a day.
+      let replaced: string | null = null;
+      const allowed = !config.requireSubscription || (await subscriptionActive(request.userId));
+      const latest = await db.query<MessageRow>(`select ${messageColumns} from messages where user_id = $1 and day = $2 and slot is not null order by slot desc limit 1`, [request.userId, today]);
+      if (allowed && latest[0] && !latest[0].heard_at && latest[0].situation !== "dayOne" && (await spend(request.userId, today, "rewrite", 1))) {
+        await db.query("delete from messages where id = $1 and heard_at is null", [latest[0].id]);
+        replaced = latest[0].id;
+      }
+      return { note, replaced };
+    });
+
+    // Everything remembered besides the profile: past notes, and what was said in the voice recording.
+    api.get("/notes", async (request) => {
+      const [notes, voice] = await Promise.all([
+        db.query(`select ${noteColumns} from notes where user_id = $1 order by created_at desc limit 200`, [request.userId]),
+        db.query<{ about_me: string }>("select about_me from voices where user_id = $1", [request.userId]),
+      ]);
+      return { notes, recording: voice[0]?.about_me ?? "" };
+    });
+
+    api.delete("/voice/transcript", async (request) => {
+      await db.query("update voices set about_me = '' where user_id = $1", [request.userId]);
+      return { ok: true };
+    });
+
+    api.put<{ Params: { id: string } }>("/notes/:id", async (request, reply) => {
+      const body = z.object({ text: z.string().trim().max(600) }).safeParse(request.body);
+      if (!body.success || !z.uuid().safeParse(request.params.id).success) return fail(reply, 400, "invalid_request");
+      if (needsSupport(body.data.text)) return fail(reply, 422, "support", { resources: supportResources });
+      const rows = await db.query(`update notes set text = $3 where id = $1 and user_id = $2 returning ${noteColumns}`, [request.params.id, request.userId, body.data.text]);
+      return rows[0] ? { note: rows[0] } : fail(reply, 404, "not_found");
+    });
+
+    api.delete<{ Params: { id: string } }>("/notes/:id", async (request, reply) => {
+      if (!z.uuid().safeParse(request.params.id).success) return fail(reply, 400, "invalid_request");
+      await db.query("delete from notes where id = $1 and user_id = $2", [request.params.id, request.userId]);
+      return { ok: true };
     });
 
     // Voice
@@ -472,6 +570,14 @@ export async function buildApp(db: DB, options: { logger?: boolean; now?: () => 
       const body = z.object({ favourite: z.boolean() }).safeParse(request.body);
       if (!body.success) return fail(reply, 400, "invalid_request");
       const rows = await db.query<MessageRow>(`update messages set favourite = $3 where id = $1 and user_id = $2 returning ${messageColumns}`, [request.params.id, request.userId, body.data.favourite]);
+      if (!rows[0]) return fail(reply, 404, "not_found");
+      return { message: present(rows[0]) };
+    });
+
+    api.post<{ Params: { id: string } }>("/messages/:id/feedback", async (request, reply) => {
+      const body = z.object({ feedback: z.enum(["helpful", "notForMe", "tooHarsh", "tooGeneric"]).nullable() }).safeParse(request.body);
+      if (!body.success) return fail(reply, 400, "invalid_request");
+      const rows = await db.query<MessageRow>(`update messages set feedback = $3 where id = $1 and user_id = $2 returning ${messageColumns}`, [request.params.id, request.userId, body.data.feedback]);
       if (!rows[0]) return fail(reply, 404, "not_found");
       return { message: present(rows[0]) };
     });

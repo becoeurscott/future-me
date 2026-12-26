@@ -23,6 +23,14 @@ final class AppState {
     @ObservationIgnored let api: FutureYouAPI
 
     private static let storageKey = "futureyou.state.v2"
+    /// Setup answers given so far, so closing the app halfway loses nothing.
+    nonisolated static let setupKey = "futureyou.setup.v1"
+    /// Set while the server has not confirmed the latest profile.
+    private static let unsentKey = "futureyou.profile.unsent"
+
+    /// What the user said about today. Older ones are kept on the server.
+    private(set) var todayNote: DailyNote?
+    @ObservationIgnored private var sendingProfile = false
 
     init() {
         var server = ServerAPI.configured
@@ -52,6 +60,10 @@ final class AppState {
         player.voiceID = profile.speechVoiceID
         absorbWidgetActions()
         refreshOutside()
+        // The newest questions, if they arrive before setup opens. They never change halfway through.
+        Task {
+            if let newest = try? await api.setupQuestions(), stage == .splash { Catalogue.use(newest) }
+        }
         try? await Task.sleep(nanoseconds: 1_400_000_000)
         stage = onboarded ? .main : .onboarding
     }
@@ -63,6 +75,7 @@ final class AppState {
         player.voiceID = profile.speechVoiceID
         save()
         refreshOutside()
+        sendProfile()
         stage = .main
         // The first message was heard during setup, before it was saved here: tell the server now.
         if let firstMessage, firstMessage.listened {
@@ -115,6 +128,8 @@ final class AppState {
     }
 
     func loadTodayMessage() async {
+        if UserDefaults.standard.bool(forKey: Self.unsentKey) { sendProfile() }
+        if let note = todayNote, note.day != Day.text(of: Date()) { todayNote = nil }
         while todayMessages.count < messagesDue {
             let slot = todayMessages.count
             guard let message = try? await api.todayMessage(slot: slot) else { break }
@@ -142,6 +157,35 @@ final class AppState {
         save()
         let on = messages[index].favourite
         Task { [api] in try? await api.setFavourite(id, on) }
+    }
+
+    func setFeedback(_ id: UUID, _ feedback: MessageFeedback?) {
+        guard let index = messages.firstIndex(where: { $0.id == id }) else { return }
+        messages[index].feedback = feedback
+        save()
+        Task { [api] in try? await api.setFeedback(id, feedback) }
+    }
+
+    // MARK: How are you really doing?
+
+    /// Saves how the user is doing. True when a message that was still waiting is written again with it.
+    func tell(mood: Mood?, text: String) async throws -> Bool {
+        let (note, replaced) = try await api.addNote(mood: mood, text: text)
+        todayNote = note
+        if let replaced {
+            player.stop()
+            messages.removeAll { $0.id == replaced }
+            Task { await loadTodayMessage() }
+        }
+        save()
+        return replaced != nil
+    }
+
+    /// Keeps Home in step when a note is changed or removed in Settings.
+    func noteChanged(_ id: UUID, text: String?) {
+        guard todayNote?.id == id else { return }
+        if let text { todayNote?.text = text } else { todayNote = nil }
+        save()
     }
 
     var onDemandLeft: Int {
@@ -264,7 +308,7 @@ final class AppState {
         checkIns.removeAll { Day.same($0.date, checkIn.date) }
         checkIns.append(checkIn)
         save()
-        publishWidget()
+        refreshOutside()
         Task { try? await api.saveCheckIn(checkIn) }
     }
 
@@ -301,8 +345,26 @@ final class AppState {
         player.voiceID = profile.speechVoiceID
         save()
         refreshOutside()
-        let snapshot = profile
-        Task { try? await api.saveProfile(snapshot) }
+        sendProfile()
+    }
+
+    /// Sends the profile until the server has the latest one. One at a time, so an older copy can never
+    /// land last and bring back an answer the user just removed. What fails is sent again next time.
+    private func sendProfile() {
+        UserDefaults.standard.set(true, forKey: Self.unsentKey)
+        guard !sendingProfile else { return }
+        sendingProfile = true
+        Task {
+            defer { sendingProfile = false }
+            while onboarded {
+                let sent = profile
+                do { try await api.saveProfile(sent) } catch { return }
+                if sent == profile {
+                    UserDefaults.standard.removeObject(forKey: Self.unsentKey)
+                    return
+                }
+            }
+        }
     }
 
     /// Switches to the user's own voice after a new recording from Settings.
@@ -358,7 +420,8 @@ final class AppState {
         let snapshot = profile
         let heard = heardToday
         let count = streak
-        Task { await DailyAlert.refresh(profile: snapshot, heardToday: heard, streak: count) }
+        let done = todayCheckIn?.trained == true
+        Task { await DailyAlert.refresh(profile: snapshot, heardToday: heard, doneToday: done, streak: count) }
     }
 
     private func publishWidget() {
@@ -390,12 +453,13 @@ final class AppState {
         var onboarded: Bool
         var forgiven: [Date]
         var restoresUsed: Int
+        var todayNote: DailyNote?
     }
 
     private func save() {
         let snapshot = Snapshot(profile: profile, messages: messages, checkIns: checkIns,
                                 onDemandDates: onDemandDates, onboarded: onboarded,
-                                forgiven: forgiven, restoresUsed: restoresUsed)
+                                forgiven: forgiven, restoresUsed: restoresUsed, todayNote: todayNote)
         if let data = try? JSONEncoder().encode(snapshot) {
             UserDefaults.standard.set(data, forKey: Self.storageKey)
         }
@@ -411,6 +475,7 @@ final class AppState {
         onboarded = snapshot.onboarded
         forgiven = snapshot.forgiven
         restoresUsed = snapshot.restoresUsed
+        todayNote = snapshot.todayNote
     }
 
     private func wipe() {
@@ -421,25 +486,29 @@ final class AppState {
         onboarded = false
         forgiven = []
         restoresUsed = 0
+        todayNote = nil
         player.voiceID = nil
         ElevenLabsVoice.clearSavedAudio()
-        UserDefaults.standard.removeObject(forKey: Self.storageKey)
+        for key in [Self.storageKey, Self.setupKey, Self.unsentKey] { UserDefaults.standard.removeObject(forKey: key) }
     }
 
     #if DEBUG
     /// Sample data for looking at the daily screens: launch with `-demo YES`.
     /// Add `-someone YES` for messages from "Dad", `-faith YES` for faith-based messages,
-    /// `-missed YES` for a streak broken yesterday, `-perDay 3` for three messages a day.
+    /// `-goal readBible` for another goal (see onboarding.json), `-missed YES` for a streak broken yesterday, `-perDay 3` for three messages a day.
     private func seedDemo() {
         let flags = UserDefaults.standard
         var sample = Profile()
         sample.firstName = "Sam"
-        sample.goal = .consistent
+        sample.goal = flags.string(forKey: "goal") ?? "consistent"
         sample.why = "I want to feel strong again and keep up with my kids"
         sample.stoppedBefore = "Work got busy and I never restarted"
         sample.trainingDays = [1, 2, 4, 6]
         sample.isAdult = true
-        sample.faith = flags.bool(forKey: "faith")
+        if flags.bool(forKey: "faith") {
+            sample.answers = ["priorities": Answer(choices: ["faith"]), "faithTradition": Answer(choices: ["christian"]),
+                              "faithUse": Answer(choices: ["yes"])]
+        }
         sample.messagesPerDay = min(3, max(1, flags.integer(forKey: "perDay")))
         if flags.bool(forKey: "someone") {
             sample.speaker = Speaker(kind: .someone, name: "Dad",
@@ -455,22 +524,13 @@ final class AppState {
                            obstacle: missed ? .life : .nothing)
         }
 
-        let composed = sample.speaker.isSomeone || sample.faith
         let missedYesterday = flags.bool(forKey: "missed")
         messages = (0...11).map { offset in
             let day = Day.daysAgo(offset)
             let planned = sample.trainingDays.contains(Day.index(of: day))
             let situation: Situation = offset == 11 ? .dayOne : !planned ? .restDay : (offset % 4 == 1 ? .onStreak : .gymDay)
-            let script: String
-            if situation == .dayOne {
-                script = composed
-                    ? ScriptLibrary.composedFirst(speaker: sample.speaker, name: "Sam", goal: .consistent, why: sample.why, faith: sample.faith)
-                    : ScriptLibrary.first(name: "Sam", goal: .consistent, why: sample.why)
-            } else {
-                script = composed
-                    ? ScriptLibrary.composed(situation, variant: offset, speaker: sample.speaker, name: "Sam", faith: sample.faith)
-                    : ScriptLibrary.daily(situation, variant: offset, name: "Sam", streak: 5)
-            }
+            let script = situation == .dayOne ? ScriptLibrary.first(for: sample)
+                                              : ScriptLibrary.daily(situation, variant: offset, for: sample)
             let date = Day.calendar.date(byAdding: .minute, value: 6 * 60 + 30, to: day) ?? day
             let heard = offset > 0 && !(missedYesterday && offset == 1)
             return DailyMessage(date: date, situation: situation, script: script,

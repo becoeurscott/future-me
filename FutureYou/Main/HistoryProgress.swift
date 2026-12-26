@@ -90,7 +90,7 @@ struct HistoryView: View {
                 HStack(spacing: 14) {
                     IconDot(icon: message.situation.icon, tint: message.situation.tint)
                     VStack(alignment: .leading, spacing: 3) {
-                        Text(message.situation.rawValue).font(.fy(15, .semibold)).lineLimit(1)
+                        Text(message.situation.title).font(.fy(15, .semibold)).lineLimit(1)
                         Text("\(dateText(message.date)) · \(clock(message.seconds))")
                             .font(.fy(13)).foregroundStyle(Theme.inkSoft)
                     }
@@ -143,7 +143,7 @@ struct MessageSheet: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            ScreenHeader(title: message?.situation.rawValue ?? "Message",
+            ScreenHeader(title: message?.situation.title ?? "Message",
                          subtitle: message?.date.formatted(.dateTime.weekday(.wide).month(.wide).day())) {
                 if let message, recap == nil {
                     CircleButton(icon: message.favourite ? "heart.fill" : "heart",
@@ -165,6 +165,9 @@ struct MessageSheet: View {
                         CaptionText(text: message.script)
                             .card(padding: 22)
                             .arrive(2)
+                        if recap == nil, message.listened {
+                            FeedbackRow(message: message).card(padding: 20).arrive(3)
+                        }
                         AILabel(line: app.profile.voiceLine)
                             .arrive(3, .fade)
                     }
@@ -202,7 +205,7 @@ struct ProgressScreen: View {
                 VStack(spacing: 18) {
                     streak.arrive(1)
                     HStack(spacing: 12) {
-                        stat("Workouts", "\(app.totalWorkouts)", "since you started", count: app.totalWorkouts)
+                        stat(app.profile.isSport ? "Workouts" : "Days done", "\(app.totalWorkouts)", "since you started", count: app.totalWorkouts)
                             .arrive(3)
                         stat("This week", "\(app.weekTrained)/\(app.weekPlanned)", "planned days")
                             .arrive(4)
@@ -242,7 +245,7 @@ struct ProgressScreen: View {
             TickBars(values: lastFourWeeks.map { app.state(of: $0) == .trained ? 1 : 0.3 },
                      lit: nil, height: 44, spacing: 4)
                 .overlay(alignment: .bottom) {
-                    // Untrained days sit on top in grey so the trained ones read as the chart.
+                    // The other days sit on top in grey so the done ones read as the chart.
                     HStack(alignment: .bottom, spacing: 4) {
                         ForEach(lastFourWeeks, id: \.self) { day in
                             Capsule()
@@ -260,7 +263,7 @@ struct ProgressScreen: View {
             .font(.fy(11)).foregroundStyle(Theme.inkSoft).padding(.top, 8)
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Current streak: \(app.streak) days in a row")
+        .accessibilityLabel("Current streak: \(app.streak) \(app.streak == 1 ? "day" : "days") in a row")
     }
 
     private func stat(_ title: String, _ value: String, _ detail: String, count: Int? = nil) -> some View {
@@ -287,7 +290,7 @@ struct ProgressScreen: View {
                 Spacer()
                 HStack(spacing: 6) {
                     DayMark(state: .trained, size: 14)
-                    Text("Trained").font(.fy(12)).foregroundStyle(Theme.inkSoft)
+                    Text("Done").font(.fy(12)).foregroundStyle(Theme.inkSoft)
                 }
             }
             HStack(spacing: 0) {
@@ -316,7 +319,7 @@ struct ProgressScreen: View {
         }
         .card(padding: 20)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Calendar of the last 4 weeks. \(app.totalWorkouts) workouts in total.")
+        .accessibilityLabel("Calendar of the last 4 weeks. \(app.totalWorkouts) \(app.profile.doneNoun) done in total.")
     }
 
     private var recapCard: some View {

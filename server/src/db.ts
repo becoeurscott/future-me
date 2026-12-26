@@ -78,6 +78,23 @@ create table if not exists webhook_events (
   id text primary key,
   received_at timestamptz not null default now()
 );
+alter table messages add column if not exists feedback text;
+create table if not exists notes (
+  id uuid primary key,
+  user_id uuid not null references users(id) on delete cascade,
+  day text not null,
+  mood text,
+  text text not null default '',
+  created_at timestamptz not null default now()
+);
+create index if not exists notes_user on notes (user_id, created_at desc);
+create table if not exists usage (
+  user_id uuid not null references users(id) on delete cascade,
+  day text not null,
+  kind text not null,
+  count integer not null,
+  primary key (user_id, day, kind)
+);
 create table if not exists ideas (
   id uuid primary key,
   source text not null,

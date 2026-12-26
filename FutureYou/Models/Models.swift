@@ -2,49 +2,6 @@ import Foundation
 
 // MARK: - Profile
 
-enum GoalType: String, Codable, CaseIterable, Identifiable {
-    case consistent, loseWeight, buildMuscle, event
-
-    var id: String { rawValue }
-
-    var title: String {
-        switch self {
-        case .consistent: "Stay consistent"
-        case .loseWeight: "Lose weight"
-        case .buildMuscle: "Build muscle"
-        case .event: "Train for an event"
-        }
-    }
-
-    var subtitle: String {
-        switch self {
-        case .consistent: "Show up every week"
-        case .loseWeight: "Steady, healthy progress"
-        case .buildMuscle: "Get stronger over time"
-        case .event: "A race, a match, a big day"
-        }
-    }
-
-    var icon: String {
-        switch self {
-        case .consistent: "calendar"
-        case .loseWeight: "figure.walk"
-        case .buildMuscle: "dumbbell.fill"
-        case .event: "flag.checkered"
-        }
-    }
-
-    /// How the future self refers to the goal. Never mentions weight or results.
-    var phrase: String {
-        switch self {
-        case .consistent: "show up at the gym every week"
-        case .loseWeight: "start moving again"
-        case .buildMuscle: "get stronger"
-        case .event: "train for your big day"
-        }
-    }
-}
-
 enum VoiceMode: String, Codable {
     case own, standard
 }
@@ -75,19 +32,28 @@ struct Speaker: Codable, Equatable {
 
 struct Profile: Codable, Equatable {
     var firstName = ""
-    var goal: GoalType?
+    /// A goal from the list, or `customGoal` with the user's own words in `goalText`.
+    var goal: String?
+    var goalText = ""
     var why = ""
     var stoppedBefore = ""
     /// Monday = 1 ... Sunday = 7
     var trainingDays: Set<Int> = [1, 3, 5]
+    /// The time set aside for the goal on those days. Nil until it is chosen.
+    var activityHour: Int?
+    var activityMinute: Int?
     var messageHour = 6
     var messageMinute = 30
     var isAdult = false
     var voiceMode: VoiceMode = .standard
     var consentedAt: Date?
     var speaker = Speaker()
-    /// True when messages should draw on the Bible: prayer and action together.
+    /// From before the setup questions existed. The answers decide when they are there.
     var faith = false
+    /// What the user told us in setup, by question.
+    var answers: [String: Answer] = [:]
+    /// What the AI asked back in setup, with the answers.
+    var followUps: [FollowUp] = []
     /// What the user said about themselves in their recording, written down.
     var aboutMe = ""
     /// The ElevenLabs voice made from the user's own recording.
@@ -134,6 +100,120 @@ struct Profile: Codable, Equatable {
     }
 }
 
+extension Profile {
+    static let customGoal = "custom"
+
+    /// Older saved profiles miss the newer fields, so each one falls back to its default.
+    init(from decoder: Decoder) throws {
+        self.init()
+        let box = try decoder.container(keyedBy: CodingKeys.self)
+        func read<T: Decodable>(_ key: CodingKeys, _ fallback: T) throws -> T { try box.decodeIfPresent(T.self, forKey: key) ?? fallback }
+        firstName = try read(.firstName, firstName)
+        goal = try box.decodeIfPresent(String.self, forKey: .goal)
+        goalText = try read(.goalText, goalText)
+        why = try read(.why, why)
+        stoppedBefore = try read(.stoppedBefore, stoppedBefore)
+        trainingDays = try read(.trainingDays, trainingDays)
+        activityHour = try box.decodeIfPresent(Int.self, forKey: .activityHour)
+        activityMinute = try box.decodeIfPresent(Int.self, forKey: .activityMinute)
+        messageHour = try read(.messageHour, messageHour)
+        messageMinute = try read(.messageMinute, messageMinute)
+        isAdult = try read(.isAdult, isAdult)
+        voiceMode = try read(.voiceMode, voiceMode)
+        consentedAt = try box.decodeIfPresent(Date.self, forKey: .consentedAt)
+        speaker = try read(.speaker, speaker)
+        faith = try read(.faith, faith)
+        answers = try read(.answers, answers)
+        followUps = try read(.followUps, followUps)
+        aboutMe = try read(.aboutMe, aboutMe)
+        clonedVoiceID = try box.decodeIfPresent(String.self, forKey: .clonedVoiceID)
+        messagesPerDay = try read(.messagesPerDay, messagesPerDay)
+    }
+
+    /// The answer to one question. Two of them have had their own place since before the questions existed.
+    subscript(answer id: String) -> Answer {
+        get {
+            switch id {
+            case "why": Answer(text: why)
+            case "stopped": Answer(text: stoppedBefore)
+            default: answers[id] ?? Answer()
+            }
+        }
+        set {
+            switch id {
+            case "why": why = newValue.text
+            case "stopped": stoppedBefore = newValue.text
+            default: answers[id] = newValue.isEmpty ? nil : newValue
+            }
+        }
+    }
+
+    /// Answers to questions that still apply. One left over from a branch the user backed out of is not used.
+    var currentAnswers: [String: Answer] {
+        let shown = Set(Catalogue.current.path(for: self, includingLater: true).map(\.id))
+        return answers.filter { shown.contains($0.key) }
+    }
+
+    private var knownGoal: Goal? { Catalogue.current.goal(goal) }
+    private var ownGoal: String { goalText.trimmingCharacters(in: .whitespacesAndNewlines) }
+
+    var hasGoal: Bool { goal == Self.customGoal ? !ownGoal.isEmpty : knownGoal != nil }
+    var goalTitle: String { knownGoal?.title ?? (ownGoal.isEmpty ? "Not set" : ownGoal) }
+    /// Only then do the words training and workout fit.
+    var isSport: Bool { knownGoal?.sport == true }
+
+    /// Completes "one of your days for ...". A typed goal is never bent into a sentence.
+    var activity: String { knownGoal?.activity ?? "this" }
+    var firstStep: String { knownGoal?.step ?? "put the first thing you need for it where you'll see it" }
+
+    /// How a message names the goal.
+    var goalSaid: String {
+        if let knownGoal { return "You've decided to \(knownGoal.phrase)." }
+        let own = ownGoal.trimmingCharacters(in: CharacterSet(charactersIn: ".!? "))
+        return own.isEmpty ? "You've decided to change something." : "You told me what you're working toward: \(own)."
+    }
+
+    var scheduleTitle: String {
+        if isSport { return "When do you train?" }
+        return "When will you make time for \(knownGoal?.activity ?? "it")?"
+    }
+
+    var scheduleText: String {
+        let days = trainingDays.sorted().map { Day.shortNames[$0 - 1] }.joined(separator: ", ")
+        return activityHour == nil ? days : "\(days) at \(activityTime.formatted(date: .omitted, time: .shortened))"
+    }
+
+    /// Completes "2 of 3 ...".
+    var doneNoun: String { isSport ? "workouts" : "days" }
+
+    var doneQuestion: String {
+        if isSport { return "Did you train today?" }
+        return "Did you make time for \(knownGoal?.activity ?? "it") today?"
+    }
+
+    /// The Bible is only drawn on for people who chose Christian and said yes to it.
+    var usesBible: Bool {
+        let answers = currentAnswers
+        if answers["avoid"]?.choices.contains("religion") == true { return false }
+        guard let use = answers["faithUse"]?.choices.first else { return faith && answers["faithTradition"] == nil }
+        return use != "no" && answers["faithTradition"]?.choices.first == "christian"
+    }
+
+    var activityTime: Date {
+        get { Day.calendar.date(bySettingHour: activityHour ?? 18, minute: activityMinute ?? 0, second: 0, of: Date()) ?? Date() }
+        set {
+            let parts = Day.calendar.dateComponents([.hour, .minute], from: newValue)
+            activityHour = parts.hour ?? 18
+            activityMinute = parts.minute ?? 0
+        }
+    }
+
+    /// Everything the user typed, for the safety check.
+    var typedText: String {
+        ([goalText, why, stoppedBefore, speaker.personality] + answers.values.map(\.text) + followUps.map(\.answer)).joined(separator: "\n")
+    }
+}
+
 // MARK: - Messages
 
 enum Situation: String, Codable {
@@ -145,10 +225,23 @@ enum Situation: String, Codable {
     case struggling = "A hard moment"
     case recap = "Weekly recap"
 
+    /// The names above are how older messages were saved. This is what the user reads.
+    var title: String {
+        switch self {
+        case .dayOne: "Day one"
+        case .gymDay: "A planned day"
+        case .afterMiss: "Back at it"
+        case .onStreak: "On a roll"
+        case .restDay: "A day off"
+        case .struggling: "A hard moment"
+        case .recap: "Weekly recap"
+        }
+    }
+
     var icon: String {
         switch self {
         case .dayOne: "sparkles"
-        case .gymDay: "dumbbell.fill"
+        case .gymDay: "target"
         case .afterMiss: "arrow.uturn.forward"
         case .onStreak: "flame.fill"
         case .restDay: "leaf.fill"
@@ -167,6 +260,8 @@ struct DailyMessage: Codable, Identifiable, Equatable {
     /// When it was heard, if that was on the day it was sent. This is what counts toward the streak.
     var heardOn: Date?
     var favourite = false
+    /// What the user said about it. It shapes the next ones.
+    var feedback: MessageFeedback?
 
     /// Spoken length estimate, about 150 words a minute.
     var seconds: Int {
@@ -178,6 +273,45 @@ struct DailyMessage: Codable, Identifiable, Equatable {
         let sentences = script.split(separator: ".", maxSplits: 3, omittingEmptySubsequences: true)
         return sentences.prefix(3).joined(separator: ".") + "."
     }
+}
+
+enum MessageFeedback: String, Codable, CaseIterable, Identifiable {
+    case helpful, notForMe, tooHarsh, tooGeneric
+    var id: String { rawValue }
+    var title: String {
+        switch self {
+        case .helpful: "It helped"
+        case .notForMe: "Not for me"
+        case .tooHarsh: "Too harsh"
+        case .tooGeneric: "Too general"
+        }
+    }
+}
+
+// MARK: - How are you really doing?
+
+enum Mood: String, Codable, CaseIterable, Identifiable {
+    case good, steady, tired, low, overwhelmed
+    var id: String { rawValue }
+    var title: String { rawValue.capitalized }
+    var icon: String {
+        switch self {
+        case .good: "sun.max.fill"
+        case .steady: "circle.lefthalf.filled"
+        case .tired: "moon.fill"
+        case .low: "cloud.rain.fill"
+        case .overwhelmed: "wind"
+        }
+    }
+}
+
+/// One answer to "How are you really doing today?". These are what the app remembers day to day.
+struct DailyNote: Codable, Identifiable, Equatable {
+    var id = UUID()
+    /// "2026-12-26"
+    var day: String
+    var mood: Mood?
+    var text = ""
 }
 
 // MARK: - Check-in
@@ -206,7 +340,7 @@ enum Obstacle: String, Codable, CaseIterable, Identifiable {
         case .time: "No time"
         case .energy: "Low energy"
         case .motivation: "Didn't feel like it"
-        case .soreness: "Sore or unwell"
+        case .soreness: "Feeling unwell"
         case .life: "Life got busy"
         }
     }
@@ -244,6 +378,18 @@ enum Day {
     /// Monday = 1 ... Sunday = 7
     static func index(of date: Date) -> Int {
         (calendar.component(.weekday, from: date) + 5) % 7 + 1
+    }
+
+    /// "2026-12-26", the way the server writes a day.
+    static func text(of date: Date) -> String {
+        let parts = calendar.dateComponents([.year, .month, .day], from: date)
+        return String(format: "%04d-%02d-%02d", parts.year ?? 0, parts.month ?? 0, parts.day ?? 0)
+    }
+
+    static func date(from text: String) -> Date? {
+        let parts = text.split(separator: "-").compactMap { Int($0) }
+        guard parts.count == 3 else { return nil }
+        return calendar.date(from: DateComponents(year: parts[0], month: parts[1], day: parts[2]))
     }
 
     static func start(of date: Date) -> Date {

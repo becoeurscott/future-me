@@ -2,11 +2,11 @@ import AppIntents
 import SwiftUI
 import WidgetKit
 
-/// "I did it" on the widget: logs today's workout without opening the app.
+/// "I did it" on the widget: marks today as done without opening the app.
 /// The app picks the tap up the next time it opens.
 struct DidItIntent: AppIntent {
     static var title: LocalizedStringResource = "I did it"
-    static var description = IntentDescription("Logs today's workout.")
+    static var description = IntentDescription("Marks today as done for your goal.")
 
     func perform() async throws -> some IntentResult {
         WidgetState.recordDidIt()
@@ -131,7 +131,7 @@ struct DayWidgetView: View {
 
     private var checkIn: some View {
         VStack(spacing: 8) {
-            Text("Trained today?")
+            Text("Done today?")
                 .font(.system(size: 12))
                 .foregroundStyle(Look.soft)
             if entry.state.trainedToday {

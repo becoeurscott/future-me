@@ -132,6 +132,7 @@ struct HomeView: View {
     @Environment(\.scenePhase) private var scenePhase
     @State private var showCheckIn = false
     @State private var showStruggle = false
+    @State private var showTell = false
 
     var body: some View {
         VStack(spacing: 0) {
@@ -146,6 +147,7 @@ struct HomeView: View {
                 VStack(spacing: 18) {
                     if let message = app.todayMessage {
                         player(message)
+                        TellCard(note: app.todayNote) { showTell = true }.arrive(8, .slide)
                         if app.canRestore, let lost = app.lostStreak { restoreCard(length: lost.length, days: lost.days.count) }
                         actions
                         AILabel(line: app.profile.voiceLine)
@@ -168,6 +170,7 @@ struct HomeView: View {
         }
         .sheet(isPresented: $showCheckIn) { CheckInView() }
         .sheet(isPresented: $showStruggle) { StruggleView() }
+        .sheet(isPresented: $showTell) { TellView() }
     }
 
     /// Shown after a missed day, while the one free restore is still unused.
@@ -233,7 +236,7 @@ struct HomeView: View {
         .background(Theme.card, in: Capsule())
         .softShadow()
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Streak: \(app.streak) days")
+        .accessibilityLabel("Streak: \(app.streak) \(app.streak == 1 ? "day" : "days")")
     }
 
     private func player(_ message: DailyMessage) -> some View {
@@ -242,13 +245,13 @@ struct HomeView: View {
                 MessageAura(id: message.id, text: message.script, size: 284,
                             hint: message.listened ? "Done for now" : "Tap to hear",
                             situation: message.situation, locked: message.listened)
-                Chip(icon: "flame.fill", title: "Streak", value: "\(app.streak) days")
+                Chip(icon: "flame.fill", title: "Streak", value: "\(app.streak) \(app.streak == 1 ? "day" : "days")")
                     .arrive(4, .pop).floating(0)
                     .offset(x: -8, y: -132)
                 Chip(icon: "checkmark", title: "This week", value: "\(app.weekTrained) of \(app.weekPlanned)")
                     .arrive(5, .pop).floating(1)
                     .offset(x: 118, y: -36)
-                Chip(icon: message.situation.icon, title: "Today", value: shortSituation(message.situation))
+                Chip(icon: message.situation.icon, title: "Today", value: message.situation.title)
                     .arrive(6, .pop).floating(2)
                     .offset(x: -118, y: 44)
                 Chip(icon: "sparkles", title: app.profile.speaker.title, value: message.listened ? "Heard" : "Ready")
@@ -272,20 +275,14 @@ struct HomeView: View {
                         .font(.fy(17, .medium))
                         .lineSpacing(5)
                         .fixedSize(horizontal: false, vertical: true)
+                    Rectangle().fill(Theme.hairline).frame(height: 1).padding(.vertical, 4)
+                    FeedbackRow(message: message)
                 }
                 .card(padding: 20)
                 .transition(.opacity.combined(with: .offset(y: 18)))
             }
         }
         .animation(Motion.arrive, value: message.listened)
-    }
-
-    private func shortSituation(_ situation: Situation) -> String {
-        switch situation {
-        case .afterMiss: "Back at it"
-        case .onStreak: "On a streak"
-        default: situation.rawValue
-        }
     }
 
     private var actions: some View {
@@ -350,7 +347,7 @@ struct HomeView: View {
             HStack {
                 Text("This week").font(.fy(15, .semibold))
                 Spacer()
-                Text("\(app.weekTrained) of \(app.weekPlanned) workouts").font(.fy(13)).foregroundStyle(Theme.inkSoft)
+                Text("\(app.weekTrained) of \(app.weekPlanned) \(app.profile.doneNoun)").font(.fy(13)).foregroundStyle(Theme.inkSoft)
             }
             HStack(spacing: 0) {
                 ForEach(Array(Day.currentWeek().enumerated()), id: \.element) { index, day in
@@ -369,7 +366,7 @@ struct HomeView: View {
         .card(padding: 20)
         .arrive(11)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("This week: \(app.weekTrained) of \(app.weekPlanned) workouts")
+        .accessibilityLabel("This week: \(app.weekTrained) of \(app.weekPlanned) \(app.profile.doneNoun)")
     }
 }
 
@@ -495,7 +492,7 @@ struct CheckInView: View {
                     if saved {
                         savedCard
                     } else {
-                        question(1, "Did you train today?") {
+                        question(1, app.profile.doneQuestion) {
                             HStack(spacing: 8) {
                                 choice("Yes", selected: trained == true) { trained = true }
                                 choice("Not today", selected: trained == false) { trained = false }

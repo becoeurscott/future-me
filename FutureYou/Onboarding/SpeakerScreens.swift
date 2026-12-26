@@ -9,13 +9,13 @@ struct SpeakerView: View {
     let onNext: () -> Void
 
     var body: some View {
-        StepScaffold(title: "Who speaks to you", subtitle: "Step 1 of 7", onBack: onBack) {
+        StepScaffold(title: "Who speaks to you", onBack: onBack) {
             VStack(spacing: 22) {
-                BigHeading(title: "Whose voice gets you moving?",
-                           detail: "Choose who you hear from each day.")
+                BigHeading(title: "Who do you want to hear from?",
+                           detail: "This is who speaks in your daily message.")
 
                 VStack(spacing: 12) {
-                    OptionRow(icon: "figure.walk", tint: Theme.accentDeep, title: "Future me",
+                    OptionRow(icon: "sparkles", tint: Theme.accentDeep, title: "Future me",
                               subtitle: "You, a year from now, in your own voice",
                               selected: profile.speaker.kind == .futureMe) {
                         profile.speaker.kind = .futureMe
@@ -28,22 +28,6 @@ struct SpeakerView: View {
                     }
                     .arrive(4, .slide)
                 }
-
-                Toggle(isOn: $profile.faith) {
-                    HStack(spacing: 14) {
-                        IconDot(icon: "book.fill", tint: Theme.blue, size: 40)
-                        VStack(alignment: .leading, spacing: 3) {
-                            Text("Faith-based messages").font(.fy(15, .semibold))
-                            Text("Christian. Draws on the Bible: prayer and action together.")
-                                .font(.fy(13))
-                                .foregroundStyle(Theme.inkSoft)
-                                .fixedSize(horizontal: false, vertical: true)
-                        }
-                    }
-                }
-                .tint(Theme.accent)
-                .card(padding: 16)
-                .arrive(5)
             }
         } footer: {
             PillButton(title: "Continue", icon: "arrow.right", action: onNext)
@@ -69,7 +53,7 @@ struct DescribeView: View {
     }
 
     var body: some View {
-        StepScaffold(title: "About them", subtitle: "Step 6 of 7", onBack: onBack) {
+        StepScaffold(title: "About them", onBack: onBack) {
             VStack(spacing: 18) {
                 BigHeading(title: "Tell me about them",
                            detail: "Your messages are written in their way of speaking. Real detail keeps them from sounding generic.")
@@ -165,7 +149,7 @@ struct VoicePickView: View {
     }
 
     var body: some View {
-        StepScaffold(title: "Choose a voice", subtitle: "Step 7 of 7", onBack: {
+        StepScaffold(title: "Choose a voice", subtitle: "Nearly there", onBack: {
             app.player.stop()
             onBack()
         }) {

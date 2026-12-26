@@ -189,8 +189,7 @@ struct BuildingView: View {
         }
 
         try? await api.saveProfile(updated)
-        let fallback = DailyMessage(situation: .dayOne,
-                                    script: ScriptLibrary.first(name: updated.firstName, goal: updated.goal ?? .consistent, why: ""))
+        let fallback = DailyMessage(situation: .dayOne, script: ScriptLibrary.first(for: updated))
         let message = (try? await api.firstMessage()) ?? fallback
         advance()
 

@@ -29,15 +29,20 @@ Set `NODE_ENV=production`, `SESSION_SECRET` (required), `DATABASE_URL` (Postgres
 
 ## Endpoints
 
-All but the first four need `Authorization: Bearer <session token>`.
+All but the health, questions, sign-in and webhook routes need `Authorization: Bearer <session token>`.
 
 | Method and path | What it does |
 |---|---|
 | `GET /health` | Is the server up; are the writer and voice configured. |
+| `GET /onboarding` | The setup questions and goals, from `src/onboarding.json`. Change that file to add, reorder or remove questions. |
 | `POST /auth/apple` | Checks a Sign in with Apple token and returns a session. An optional `authorizationCode` lets the server cancel Apple access later. |
 | `POST /auth/dev` | Test sign-in. Only when `DEV_LOGIN=1`, never in production. |
 | `POST /webhooks/subscription` | RevenueCat: subscription changes and bought streak restores. |
-| `GET /profile`, `PUT /profile` | The profile: name, goal, reasons, schedule, time zone, who speaks, faith, voice. |
+| `GET /profile`, `PUT /profile` | The profile: name, goal, reasons, setup answers, schedule, time zone, who speaks, voice. |
+| `POST /onboarding/follow-up` | Up to two questions back about something the user wrote. Empty without a Claude key. Six a day. |
+| `POST /notes` | An answer to "How are you really doing?". Rewrites today's message if it hasn't been heard, once a day. |
+| `GET /notes`, `PUT /notes/:id`, `DELETE /notes/:id` | What is remembered: past answers, and what was said in the recording. |
+| `DELETE /voice/transcript` | Forgets what was said in the recording. Keeps the voice. |
 | `POST /voice/consent` | Records consent to copy the user's voice. Adults only. |
 | `POST /voice/samples` | The live recording (raw audio body). Written down if a voice key is set. |
 | `POST /voice/clone` | Makes the voice copy, then deletes the recording. |
@@ -50,10 +55,11 @@ All but the first four need `Authorization: Bearer <session token>`.
 | `GET /messages` | History. |
 | `POST /messages/:id/heard` | Marks it heard. Counts for the streak only on the message's own day. |
 | `POST /messages/:id/favourite` | Adds or removes a favourite. |
+| `POST /messages/:id/feedback` | Helpful, not for me, too harsh or too general. Shapes the next ones. |
 | `POST /recap/audio` | The weekly recap as speech, written by the server from the week's numbers. |
 | `GET /messages/:id/audio` | The message as speech (MP3), made once and kept. 404 when no voice is set. |
-| `POST /checkins` | Today's check-in: trained, feeling, obstacle. |
-| `GET /progress` | Streak, what a missed day cost, restore status, workouts, this week. |
+| `POST /checkins` | Today's check-in: did they do it (`trained`), feeling, obstacle. |
+| `GET /progress` | Streak, what a missed day cost, restore status, days done, this week. |
 | `POST /streak/restore` | Restores a broken streak. First one free, later ones use a bought credit. |
 | `POST /devices` | Saves a push token. |
 | `DELETE /account` | Deletes the voice copy and everything stored for the user, and cancels the app's Sign in with Apple access. |

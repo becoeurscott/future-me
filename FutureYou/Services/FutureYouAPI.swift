@@ -23,6 +23,18 @@ protocol FutureYouAPI: AnyObject {
     func markHeard(_ id: UUID) async throws                // POST /messages/:id/heard
     func setFavourite(_ id: UUID, _ on: Bool) async throws // POST /messages/:id/favourite
     func restoreStreak() async throws                      // POST /streak/restore
+    func setFeedback(_ id: UUID, _ feedback: MessageFeedback?) async throws // POST /messages/:id/feedback
+    /// The newest setup questions. Nil keeps the ones inside the app.
+    func setupQuestions() async throws -> Data?                // GET /onboarding
+    /// One or two questions back about something the user wrote. Empty when none is needed.
+    func followUps(to question: Question, text: String, profile: Profile) async throws -> [FollowUp] // POST /onboarding/follow-up
+    /// Saves how the user is doing. If a message was still waiting to be heard it is written again: its old id comes back.
+    func addNote(mood: Mood?, text: String) async throws -> (note: DailyNote, replaced: UUID?) // POST /notes
+    /// Past daily notes, and what the user said about themselves in their recording.
+    func remembered() async throws -> (notes: [DailyNote], recording: String) // GET /notes
+    func forgetRecording() async throws                        // DELETE /voice/transcript
+    func changeNote(_ id: UUID, text: String) async throws     // PUT /notes/:id
+    func deleteNote(_ id: UUID) async throws                   // DELETE /notes/:id
     /// The ready-made voices the server offers. Nil when it has none: the app then lists its own.
     func readyVoices() async throws -> [VoiceOption]?      // GET /voices
 }
@@ -83,30 +95,13 @@ final class MockAPI: FutureYouAPI {
     func firstMessage() async throws -> DailyMessage {
         try await pause(1.2)
         sentCount = max(sentCount, 1)
-        let name = profile.firstName
-        let goal = profile.goal ?? .consistent
-        let script = profile.speaker.isSomeone || profile.faith
-            ? ScriptLibrary.composedFirst(speaker: profile.speaker, name: name, goal: goal, why: profile.why, faith: profile.faith)
-            : ScriptLibrary.first(name: name, goal: goal, why: profile.why)
-        return DailyMessage(situation: .dayOne, script: script)
+        return DailyMessage(situation: .dayOne, script: ScriptLibrary.first(for: profile))
     }
 
     func todayMessage(slot: Int) async throws -> DailyMessage {
         try await pause(1.2)
-        let name = profile.firstName
         defer { sentCount += 1 }
-
-        // The future self speaking plainly uses the first-person library. Anyone else, or a
-        // faith-based message, is built from parts.
-        let composed = profile.speaker.isSomeone || profile.faith
-
-        if sentCount == 0 {
-            let goal = profile.goal ?? .consistent
-            let script = composed
-                ? ScriptLibrary.composedFirst(speaker: profile.speaker, name: name, goal: goal, why: profile.why, faith: profile.faith)
-                : ScriptLibrary.first(name: name, goal: goal, why: profile.why)
-            return DailyMessage(situation: .dayOne, script: script)
-        }
+        if sentCount == 0 { return DailyMessage(situation: .dayOne, script: ScriptLibrary.first(for: profile)) }
 
         let streak = Streak.count(checkIns: checkIns, trainingDays: profile.trainingDays)
         let yesterday = Day.daysAgo(1)
@@ -125,10 +120,7 @@ final class MockAPI: FutureYouAPI {
         }
 
         let variant = (Day.calendar.ordinality(of: .day, in: .year, for: Date()) ?? 0) + slot
-        let script = composed
-            ? ScriptLibrary.composed(situation, variant: variant, speaker: profile.speaker, name: name, faith: profile.faith)
-            : ScriptLibrary.daily(situation, variant: variant, name: name, streak: streak)
-        return DailyMessage(situation: situation, script: script)
+        return DailyMessage(situation: situation, script: ScriptLibrary.daily(situation, variant: variant, for: profile))
     }
 
     func onDemandMessage() async throws -> DailyMessage {
@@ -136,11 +128,7 @@ final class MockAPI: FutureYouAPI {
         guard onDemandToday.count < 2 else { throw APIError.dailyLimitReached }
         try await pause(2.2)
         onDemandToday.append(Date())
-        let name = profile.firstName
-        let script = profile.speaker.isSomeone || profile.faith
-            ? ScriptLibrary.composed(.struggling, variant: onDemandToday.count, speaker: profile.speaker, name: name, faith: profile.faith)
-            : ScriptLibrary.daily(.struggling, variant: onDemandToday.count, name: name, streak: 0)
-        return DailyMessage(situation: .struggling, script: script)
+        return DailyMessage(situation: .struggling, script: ScriptLibrary.daily(.struggling, variant: onDemandToday.count, for: profile))
     }
 
     func saveCheckIn(_ checkIn: CheckIn) async throws {
@@ -152,6 +140,7 @@ final class MockAPI: FutureYouAPI {
         try await pause(0.6)
         profile = Profile()
         checkIns = []
+        saidNotes = []
         sentCount = 0
         onDemandToday = []
     }
@@ -159,7 +148,24 @@ final class MockAPI: FutureYouAPI {
     func markHeard(_ id: UUID) async throws {}
     func setFavourite(_ id: UUID, _ on: Bool) async throws {}
     func restoreStreak() async throws {}
+    func setFeedback(_ id: UUID, _ feedback: MessageFeedback?) async throws {}
     func readyVoices() async throws -> [VoiceOption]? { nil }
+    func setupQuestions() async throws -> Data? { nil }
+    /// There is no AI on the phone, so nothing is asked back.
+    func followUps(to question: Question, text: String, profile: Profile) async throws -> [FollowUp] { [] }
+
+    private var saidNotes: [DailyNote] = []
+    func addNote(mood: Mood?, text: String) async throws -> (note: DailyNote, replaced: UUID?) {
+        let note = DailyNote(day: Day.text(of: Date()), mood: mood, text: text)
+        saidNotes.insert(note, at: 0)
+        return (note, nil)
+    }
+    func remembered() async throws -> (notes: [DailyNote], recording: String) { (saidNotes, "") }
+    func forgetRecording() async throws {}
+    func changeNote(_ id: UUID, text: String) async throws {
+        if let index = saidNotes.firstIndex(where: { $0.id == id }) { saidNotes[index].text = text }
+    }
+    func deleteNote(_ id: UUID) async throws { saidNotes.removeAll { $0.id == id } }
 
     private func pause(_ seconds: Double) async throws {
         try await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000))

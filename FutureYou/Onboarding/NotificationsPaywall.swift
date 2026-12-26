@@ -9,10 +9,10 @@ struct NotificationsView: View {
     @State private var asking = false
 
     var body: some View {
-        StepScaffold(title: "Morning message", subtitle: "One alert a day") {
+        StepScaffold(title: "Your alerts") {
             VStack(spacing: 22) {
                 BigHeading(title: "Let future you reach you",
-                           detail: "An alert when each message arrives, and a reminder later in the day if you haven't heard it yet.")
+                           detail: "An alert when each message arrives, one at the time you set aside for your goal, and a reminder later in the day if you haven't heard your message.")
 
                 VStack(alignment: .leading, spacing: 14) {
                     HStack(alignment: .firstTextBaseline) {
@@ -81,7 +81,7 @@ struct PaywallView: View {
     @State private var confirmDelete = false
 
     private let benefits = [
-        ("sunrise.fill", "A new message each morning"),
+        ("sunrise.fill", "A new message each day, written for you"),
         ("heart.fill", "Extra support on hard days"),
         ("flame.fill", "Streaks and a weekly recap")
     ]

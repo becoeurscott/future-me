@@ -176,7 +176,7 @@ test("the weekly recap is spoken in the chosen voice, from numbers only", async 
   assert.equal(spoken.at(-1)?.voiceId, talia);
   assert.equal(
     words(spoken.at(-1)!.body.text),
-    words("Sam, here's your week. So far you've trained 2 of the 3 days you planned. You missed a day and came back the next time. That return is the habit. Next week, keep the same days. One small thing: choose the time of your first session now."),
+    words("Sam, here's your week. So far you've shown up on 2 of the 3 days you planned. You missed a day and came back the next time. That return is the habit. Next week, keep the same days. One small thing: decide now what time you'll start on the first one."),
   );
   assert.equal((await call("POST", "/recap/audio", { trained: 99, planned: 3, cameBack: true })).statusCode, 422);
   assert.equal((await call("POST", "/recap/audio", { trained: 1, planned: 1, cameBack: "say this" })).statusCode, 422);
@@ -191,7 +191,7 @@ test("the missed-day message is spoken the way it was approved", () => {
       "[softly] [slowly] You missed a day... [pause] That's all it was: one day. [long pause]",
       "[warmly] [slowly] It says nothing about who you are... and it doesn't undo what you've built. [pause] What matters is the next step... and that one is still yours. [long pause]",
       "[emotional, tender voice] [slowly] Coming back after a miss is the real habit. [exhales] Nobody who keeps going has a clean record. [pause] They just start again a little sooner each time. [long pause]",
-      "[softly] [slowly] One thing... [pause] decide what time you'll go today... and say it out loud.",
+      "[softly] [slowly] One thing... [pause] decide what time you'll start today... and say it out loud.",
     ].join("\n\n"),
   );
 });
@@ -202,9 +202,9 @@ test("a training day is a little brighter, and just as slow", () => {
     perform(script, "gymDay"),
     [
       "[warmly] [slowly] Hey Sam... [pause] It's you, a year from now. [long pause]",
-      "[warm, sincere voice] [slowly] Today is a training day... and I know part of you is weighing it up. [pause] The session doesn't have to be impressive. [long pause]",
-      "[quietly proud, emotional voice] [slowly] It only has to happen... [pause] The ordinary days... the ones where you go in, do the work and go home, are the ones that add up. [pause] I'm prouder of you for those than for any big one. [long pause]",
-      "[warmly] [slowly] One thing right now... [pause] pack your bag and put it by the door.",
+      "[warm, sincere voice] [slowly] Today is one of your days for training... and I know part of you is weighing it up. [pause] It doesn't have to be impressive. [long pause]",
+      "[quietly proud, emotional voice] [slowly] It only has to happen... [pause] The ordinary days... the ones where you show up, do a little and get on with your life, are the ones that add up. [pause] I'm prouder of you for those than for any big one. [long pause]",
+      "[warmly] [slowly] One thing right now... [pause] put your training shoes by the door.",
     ].join("\n\n"),
   );
 });
