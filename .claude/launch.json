@@ -4,8 +4,22 @@
     {
       "name": "admin-demo",
       "runtimeExecutable": "npm",
-      "runtimeArgs": ["--prefix", "server", "run", "admin:demo"],
+      "runtimeArgs": [
+        "--prefix",
+        "server",
+        "run",
+        "admin:demo"
+      ],
       "port": 8788
+    },
+    {
+      "name": "site",
+      "runtimeExecutable": "python3",
+      "runtimeArgs": [
+        "scripts/serve-site.py",
+        "8790"
+      ],
+      "port": 8790
     }
   ]
 }
