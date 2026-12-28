@@ -42,7 +42,7 @@ h2 { font-size: clamp(30px, 4.4vw, 46px); }
 .pill {
   display: inline-flex; align-items: center; justify-content: center;
   min-height: 54px; padding: 0 28px; border-radius: 999px;
-  font-weight: 600; font-size: 17px; text-decoration: none; border: 0; cursor: pointer;
+  font-weight: 600; font-size: 17px; text-decoration: none; border: 0; cursor: pointer; white-space: nowrap;
   transition: transform .25s var(--pop), box-shadow .25s var(--ease);
 }
 .pill-dark { background: var(--ink); color: #fff; box-shadow: 0 8px 18px rgba(0, 0, 0, .16); }
@@ -53,6 +53,22 @@ h2 { font-size: clamp(30px, 4.4vw, 46px); }
 /* A label, not a button: the app is not on the App Store yet. */
 .soon { background: none; color: var(--ink); box-shadow: inset 0 0 0 1.5px rgba(20, 20, 19, .3); cursor: default; }
 .soon:hover, .soon:active { transform: none; }
+/* A link to the film: a play mark before the words, the running time after them. */
+.watch::before { content: ""; flex: none; margin-right: 10px; border-left: 10px solid currentColor; border-top: 6.5px solid transparent; border-bottom: 6.5px solid transparent; }
+.pill-small.watch::before { margin-right: 8px; border-left-width: 8px; border-top-width: 5px; border-bottom-width: 5px; }
+.watch small { margin-left: 10px; font-size: 14px; font-weight: 500; opacity: .62; font-variant-numeric: tabular-nums; }
+
+/* The film opens over the page. */
+.film { padding: 0; border: 0; background: none; max-width: none; max-height: none; overflow: visible; }
+.film::backdrop { background: rgba(20, 20, 19, .8); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); }
+.film[open] { animation: film-in .45s var(--pop); }
+.film video { display: block; width: min(1100px, 92vw, calc(80vh * 16 / 9)); aspect-ratio: 16 / 9; border-radius: 24px; background: var(--surface); box-shadow: 0 30px 80px rgba(0, 0, 0, .4); }
+.film.tall video { width: min(92vw, calc(80vh * 9 / 16)); aspect-ratio: 9 / 16; }
+.film-close { position: absolute; right: 0; top: -54px; width: 42px; height: 42px; border: 0; border-radius: 50%; background: var(--card); cursor: pointer; transition: transform .25s var(--pop); }
+.film-close::before, .film-close::after { content: ""; position: absolute; left: 13px; top: 20px; width: 16px; height: 2px; border-radius: 2px; background: var(--ink); transform: rotate(45deg); }
+.film-close::after { transform: rotate(-45deg); }
+.film-close:hover { transform: scale(1.08); }
+@keyframes film-in { from { opacity: 0; transform: scale(.94); } }
 
 /* Header */
 .top {
@@ -236,7 +252,7 @@ footer {
 .js .reveal[data-reveal="stagger"]:not(.in) > * { opacity: 0; transform: translateY(26px) scale(.94); }
 
 @media (max-width: 860px) {
-  .top nav { display: none; }
+  .top nav, .top .soon { display: none; }
   .day { display: block; padding-top: 30px; }
   .phone-col { display: none; }
   .step { min-height: 0; opacity: 1; padding: 44px 0; }
@@ -256,6 +272,7 @@ footer {
   .scrollbars { gap: 2px; }
   .pill { width: 100%; }
   .pill-small { width: auto; }
+  .top .watch .more { display: none; }
 }
 
 @media (prefers-reduced-motion: reduce) {

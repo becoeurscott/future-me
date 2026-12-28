@@ -12,7 +12,9 @@
 <body>
 <!-- The app is not on the App Store yet, so the three "Coming soon" labels (class "soon") are not links.
      When it is live, turn each into a link with class "pill pill-dark", the text "Download on the App Store"
-     and the address https://apps.apple.com/app/id6852291098 -->
+     and the address https://apps.apple.com/app/id6852291098
+     Until then the "Watch the film" links (class "watch") show the app at work. They open the film on this
+     page; without scripts they open the video file itself. -->
 
 <header class="top" id="top">
   <a class="brand" href="/"><img src="/icon.png" alt="" width="36" height="36">Morrow me</a>
@@ -24,6 +26,7 @@
     <a href="/terms">Terms</a>
     <a href="/support">Support</a>
   </nav>
+  <a class="pill pill-small pill-dark watch" href="/media/film-wide.mp4" aria-label="Watch the film">Watch<span class="more">&nbsp;the film</span></a>
   <span class="pill pill-small soon">Coming soon</span>
 </header>
 
@@ -50,7 +53,8 @@
   </div>
 
   <div class="actions reveal">
-    <a class="pill pill-dark" href="#day">See how a day goes</a>
+    <a class="pill pill-dark watch" href="/media/film-wide.mp4">Watch the film <small>0:46</small></a>
+    <a class="pill pill-light" href="#day">See how a day goes</a>
     <span class="pill soon">Coming soon to the App Store</span>
   </div>
 </section>
@@ -132,8 +136,9 @@
       <h3>Weekly</h3>
       <p class="price"><span class="count" data-to="4.99" data-prefix="$">$4.99</span><small>a week</small></p>
       <ul class="reveal" data-reveal="stagger">
-        <li>Up to 3 messages a day</li>
-        <li>Extra messages when you're struggling</li>
+        <li>One message a day</li>
+        <li>One extra a week for a hard day</li>
+        <li>Pay week by week</li>
         <li>Your own voice or a ready-made one</li>
       </ul>
     </article>
@@ -142,6 +147,7 @@
       <p class="price"><span class="count" data-to="9.99" data-prefix="$">$9.99</span><small>a month</small></p>
       <ul class="reveal" data-reveal="stagger">
         <li>One message a day</li>
+        <li>One extra a week for a hard day</li>
         <li>Pay month by month</li>
         <li>Your own voice or a ready-made one</li>
       </ul>
@@ -151,6 +157,7 @@
       <p class="price"><span class="count" data-to="79.99" data-prefix="$">$79.99</span><small>a year</small></p>
       <ul class="reveal" data-reveal="stagger">
         <li>One message a day</li>
+        <li>One extra a week for a hard day</li>
         <li>7 days free for new subscribers</li>
         <li>Your own voice or a ready-made one</li>
       </ul>
@@ -164,6 +171,7 @@
   <canvas id="rings" aria-hidden="true"></canvas>
   <div class="closing-text">
     <h2 class="reveal" data-reveal="words">Tomorrow morning, hear from yourself.</h2>
+    <a class="pill pill-dark watch reveal" href="/media/film-wide.mp4">Watch the film <small>0:46</small></a>
     <span class="pill soon reveal">Coming soon to the App Store</span>
     <p class="small reveal">For iPhone. Messages are written and spoken by AI. Morrow me is motivation, not medical or mental health advice.</p>
   </div>
@@ -176,6 +184,12 @@
   <a href="mailto:contact@ebenezerdreamstudio.com">contact@ebenezerdreamstudio.com</a>
   <span class="foot-links"><a href="/support">Support</a><a href="/privacy">Privacy policy</a><a href="/terms">Terms of use</a></span>
 </footer>
+
+<!-- The film, played on this page. The script picks the tall cut on a phone held upright. -->
+<dialog class="film" id="film" aria-label="Morrow me, the film">
+  <video id="filmVideo" controls playsinline preload="none"></video>
+  <button class="film-close" id="filmClose" type="button" aria-label="Close the film"></button>
+</dialog>
 
 <script src="/home.js" defer></script>
 </body>

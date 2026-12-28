@@ -209,6 +209,30 @@
   audio.addEventListener('timeupdate', follow)
   audio.addEventListener('error', () => label("The sample couldn't load. Tap to try again"))
 
+  // ---------------------------------------------------------------- the film
+  // The "Watch the film" links open it over the page: the tall cut on a phone held upright, the wide
+  // cut everywhere else. Where the browser can't do that, the link opens the video file as usual.
+  const film = $('film'), filmVideo = $('filmVideo')
+  if (film.showModal) {
+    const upright = matchMedia('(max-width: 700px) and (orientation: portrait)')
+    document.querySelectorAll('a.watch').forEach((link) => link.addEventListener('click', (event) => {
+      event.preventDefault()
+      const cut = upright.matches ? 'tall' : 'wide'
+      if (filmVideo.dataset.cut !== cut) {
+        filmVideo.dataset.cut = cut
+        filmVideo.poster = `/media/film-${cut}.jpg`
+        filmVideo.src = `/media/film-${cut}.mp4`
+      }
+      film.classList.toggle('tall', cut === 'tall')
+      audio.pause()
+      film.showModal()
+      filmVideo.play().catch(() => {})
+    }))
+    $('filmClose').addEventListener('click', () => film.close())
+    film.addEventListener('click', (event) => { if (event.target === film) film.close() })
+    film.addEventListener('close', () => filmVideo.pause())
+  }
+
   // The light leans toward the pointer, and the three labels drift at different depths.
   const chips = [...stage.querySelectorAll('.chip')]
   if (!still) {
