@@ -5,9 +5,7 @@ import StoreKit
 
 extension Plan {
     /// The subscription's identifier in App Store Connect.
-    var productID: String {
-        self == .yearly ? "com.ebenezer.futureme.yearly" : "com.ebenezer.futureme.weekly"
-    }
+    var productID: String { "com.ebenezer.futureme.\(rawValue)" }
 
     init?(productID: String) {
         guard let plan = Plan.allCases.first(where: { $0.productID == productID }) else { return nil }
@@ -15,7 +13,7 @@ extension Plan {
     }
 }
 
-/// The two subscriptions, bought and checked through Apple (StoreKit 2). Nothing here is stored
+/// The three subscriptions, bought and checked through Apple (StoreKit 2). Nothing here is stored
 /// by the app: Apple's signed records say whether a subscription is active.
 ///
 /// RevenueCat is told about each purchase so the server can know who pays, what it cost and what was
@@ -117,6 +115,28 @@ final class Store {
         products[plan]?.displayPrice ?? plan.price
     }
 
+    /// The plans to offer. One that Apple doesn't sell here is left out, so nobody picks a plan they can't buy.
+    var onSale: [Plan] {
+        products.isEmpty ? Plan.allCases : Plan.allCases.filter { products[$0] != nil }
+    }
+
+    /// What the yearly plan saves over twelve months of the monthly one, in whole percent. Worked out from
+    /// the local prices, because they differ from country to country. Nil when there is nothing to compare.
+    var yearlySaving: Int? {
+        let year: Decimal, month: Decimal
+        if products.isEmpty {
+            (year, month) = (79.99, 9.99)
+        } else if let yearly = products[.yearly], let monthly = products[.monthly] {
+            (year, month) = (yearly.price, monthly.price)
+        } else {
+            return nil
+        }
+        guard month > 0 else { return nil }
+        // Rounded down: never more than what is really saved.
+        let saving = Int((1 - NSDecimalNumber(decimal: year / (month * 12)).doubleValue) * 100)
+        return saving > 0 ? saving : nil
+    }
+
     /// True when the yearly plan starts with a free week for this person.
     var offersTrial: Bool {
         guard trialAvailable else { return false }
@@ -154,9 +174,9 @@ final class Store {
     func refresh() async {
         #if DEBUG
         // Sample data is shown as subscribed: `-demo YES`. Add `-paywall YES` to see the paywall instead,
-        // or `-plan yearly` to see the app as the yearly plan has it.
+        // or `-plan yearly` (or `monthly`) to see the app as that plan has it.
         if Self.sample {
-            let sample: Plan = UserDefaults.standard.string(forKey: "plan") == "yearly" ? .yearly : .weekly
+            let sample: Plan = UserDefaults.standard.string(forKey: "plan").flatMap(Plan.init(rawValue:)) ?? .weekly
             activePlan = UserDefaults.standard.bool(forKey: "paywall") ? nil : sample
             checked = true
             return
@@ -168,7 +188,7 @@ final class Store {
         for await entitlement in Transaction.currentEntitlements {
             guard case .verified(let transaction) = entitlement, transaction.revocationDate == nil,
                   let found = Plan(productID: transaction.productID) else { continue }
-            // If both plans are somehow active, the weekly one counts: it includes more.
+            // If several plans are somehow active, the weekly one counts: it includes more.
             if plan == nil || found == .weekly {
                 plan = found
                 ends = transaction.expirationDate

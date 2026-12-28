@@ -387,21 +387,35 @@ struct CheckIn: Codable, Equatable {
 // MARK: - Subscription
 
 enum Plan: String, Codable, CaseIterable {
-    case yearly, weekly
+    case yearly, monthly, weekly
 
-    var title: String { self == .yearly ? "Yearly" : "Weekly" }
+    var title: String { rawValue.capitalized }
+    /// The length of one paid period, as in "$9.99 a month".
+    var period: String {
+        switch self {
+        case .yearly: "year"
+        case .monthly: "month"
+        case .weekly: "week"
+        }
+    }
     /// The US price, shown only until Apple has answered with the local one.
-    var price: String { self == .yearly ? "$79.99" : "$4.99" }
-    var detail: String { self == .yearly ? "Billed once a year" : "Billed every week" }
+    var price: String {
+        switch self {
+        case .yearly: "$79.99"
+        case .monthly: "$9.99"
+        case .weekly: "$4.99"
+        }
+    }
+    var detail: String { self == .yearly ? "Billed once a year" : "Billed every \(period)" }
 
     // What the plan includes each day. Every message costs an AI call and a voice call, and the yearly
-    // plan costs far less per month, so it brings one message a day and no extras. The server holds
+    // and monthly plans cost far less per month, so they bring one message a day and no extras. The server holds
     // people to the same numbers (plans.ts): change both together.
-    var messagesPerDay: Int { self == .yearly ? 1 : 3 }
+    var messagesPerDay: Int { self == .weekly ? 3 : 1 }
     /// "I'm struggling" messages.
-    var extrasPerDay: Int { self == .yearly ? 0 : 2 }
+    var extrasPerDay: Int { self == .weekly ? 2 : 0 }
     /// One line for the paywall.
-    var includes: String { self == .yearly ? "One message a day" : "Up to 3 a day, plus extras" }
+    var includes: String { self == .weekly ? "Up to 3 a day, plus extras" : "One message a day" }
 }
 
 // MARK: - Days

@@ -496,7 +496,7 @@ struct StruggleView: View {
     }
 
     private func ask() async {
-        // The yearly plan has no extra messages, so none is asked for.
+        // The yearly and monthly plans have no extra messages, so none is asked for.
         if let plan = store.activePlan, plan.extrasPerDay == 0 {
             withAnimation(Motion.arrive) { problem = .notInPlan }
             return
@@ -525,7 +525,7 @@ struct StruggleView: View {
                     .font(.fy(15)).foregroundStyle(Theme.inkSoft)
             case .notInPlan:
                 Text("Extra messages come with the weekly plan").font(.fy(20, .medium))
-                Text("Your yearly plan brings one new message each day. Today's and your earlier ones are in History, ready to hear now.")
+                Text("Your plan brings one new message each day. Today's and your earlier ones are in History, ready to hear now.")
                     .font(.fy(15)).foregroundStyle(Theme.inkSoft)
             case .notConfirmed:
                 Text("Your subscription isn't confirmed yet").font(.fy(20, .medium))

@@ -2,7 +2,7 @@ import StoreKitTest
 import XCTest
 @testable import FutureYou
 
-/// Buys the two plans against Xcode's stand-in for the App Store (Tests/Products.storekit).
+/// Buys the plans against Xcode's stand-in for the App Store (Tests/Products.storekit).
 @MainActor
 final class StoreTests: XCTestCase {
     private var session: SKTestSession!
@@ -25,9 +25,12 @@ final class StoreTests: XCTestCase {
     func testPlansLoadWithPricesAndTheFreeWeek() async {
         let store = Store()
         await store.loadProducts()
-        XCTAssertEqual(store.products.count, 2)
+        XCTAssertEqual(store.products.count, 3)
         XCTAssertEqual(store.price(.yearly), "$79.99")
+        XCTAssertEqual(store.price(.monthly), "$9.99")
         XCTAssertEqual(store.price(.weekly), "$4.99")
+        XCTAssertEqual(store.onSale, [.yearly, .monthly, .weekly])
+        XCTAssertEqual(store.yearlySaving, 33)
         XCTAssertTrue(store.offersTrial)
     }
 

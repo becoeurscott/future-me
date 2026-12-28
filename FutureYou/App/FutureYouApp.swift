@@ -56,7 +56,7 @@ struct RootView: View {
             store.accountID = { [api = app.api] in api.accountID }
             await store.identify()
         }
-        // The yearly plan brings one message a day. What was picked before choosing it is brought down to that,
+        // The yearly and monthly plans bring one message a day. What was picked before choosing it is brought down to that,
         // so the reminders and the server agree with the plan.
         .onChange(of: store.activePlan, initial: true) { holdToPlan() }
         .onChange(of: app.profile.messagesPerDay) { holdToPlan() }

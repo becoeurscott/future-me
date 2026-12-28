@@ -63,7 +63,7 @@ The page is three files in `admin/` (no build step), served by `src/admin.ts`. W
 
 The app buys and restores through StoreKit, and decides on the phone who has access. The RevenueCat SDK only watches: it records each purchase under the person's account ID (the same ID as on this server) and RevenueCat then calls `POST /webhooks/subscription`. That is how the dashboard knows who pays, what it cost and what was refunded.
 
-RevenueCat project "Morrow me": one App Store app (`com.ebenezer.futureme`), the yearly and weekly products, the `premium` entitlement, a `default` offering, and a webhook to this server. Three settings are not in this repository and have to be made by hand:
+RevenueCat project "Morrow me": one App Store app (`com.ebenezer.futureme`), the yearly, monthly and weekly products, the `premium` entitlement, a `default` offering, and a webhook to this server. Three settings are not in this repository and have to be made by hand:
 
 1. **In RevenueCat, the app's In-App Purchase Key** (from App Store Connect, Users and Access, Integrations, In-App Purchase). Without it RevenueCat cannot check purchases with Apple and records none.
 2. **In RevenueCat, the webhook's Authorization header**: a long random value.
@@ -75,14 +75,15 @@ The webhook answers a test event without keeping it, accepts events that name no
 
 ### What each plan includes
 
-Every message costs an AI call and a voice call, and the yearly plan brings in a fraction of the weekly one per month. So the plans differ (`src/plans.ts`; `Plan` in the app's `Models.swift` shows the same numbers):
+Every message costs an AI call and a voice call, and the yearly and monthly plans bring in far less per month than the weekly one. So the plans differ (`src/plans.ts`; `Plan` in the app's `Models.swift` shows the same numbers):
 
 | Plan | Messages a day | "I'm struggling" extras a day |
 | --- | --- | --- |
 | Weekly | up to 3 | 2 |
+| Monthly | 1 | none |
 | Yearly | 1 | none |
 
-The server holds an active yearly plan to this whatever the person picked, and keeps what they picked in case they change plan. It knows the plan only from RevenueCat's webhook, so the three settings above have to be in place. The app also sets the choice to one a day when it sees a yearly plan.
+The server holds an active yearly or monthly plan to this whatever the person picked, and keeps what they picked in case they change plan. It knows the plan only from RevenueCat's webhook, so the three settings above have to be in place. The app also sets the choice to one a day when it sees a yearly or monthly plan.
 
 ## Endpoints
 
@@ -112,7 +113,7 @@ All but the health, questions, sign-in and webhook routes need `Authorization: B
 | `GET /voices/:id/sample` | A hello line spoken in that voice, as the chosen person. |
 | `POST /messages/first` | The day-one message. Safe to ask for again during setup. |
 | `GET /messages/today` | Today's messages that have arrived, written if needed, plus the next time and the deadline. At most as many a day as the plan includes. |
-| `POST /messages/on-demand` | An "I'm struggling" message. Two a day. 403 `not_in_plan` on the yearly plan. With `REQUIRE_SUBSCRIPTION=1`, 402 without an active subscription. |
+| `POST /messages/on-demand` | An "I'm struggling" message. Two a day. 403 `not_in_plan` on the yearly and monthly plans. With `REQUIRE_SUBSCRIPTION=1`, 402 without an active subscription. |
 | `GET /messages` | History. |
 | `POST /messages/:id/heard` | Marks it heard. Counts for the streak only on the message's own day. |
 | `POST /messages/:id/favourite` | Adds or removes a favourite. |

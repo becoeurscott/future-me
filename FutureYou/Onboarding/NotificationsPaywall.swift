@@ -69,7 +69,7 @@ struct NotificationsView: View {
 
 // MARK: - 12 Paywall
 
-/// The two plans. Shown after setup, and again whenever there is no active subscription.
+/// The three plans. Shown after setup, and again whenever there is no active subscription.
 struct PaywallView: View {
     @Environment(AppState.self) private var app
     @Environment(Store.self) private var store
@@ -80,10 +80,10 @@ struct PaywallView: View {
     @State private var busy = false
     @State private var confirmDelete = false
 
-    /// What the chosen plan brings. A line the plan leaves out stays on screen, marked, so the two can be compared.
+    /// What the chosen plan brings. A line the plan leaves out stays on screen, marked, so the plans can be compared.
     private var benefits: [(icon: String, text: String, included: Bool)] {
         [
-            ("sunrise.fill", plan == .yearly ? "A new message each day, written for you" : "Up to 3 messages a day, written for you", true),
+            ("sunrise.fill", plan.messagesPerDay == 1 ? "A new message each day, written for you" : "Up to 3 messages a day, written for you", true),
             ("heart.fill", plan.extrasPerDay > 0 ? "Extra messages on hard days" : "Extra messages on hard days: weekly plan only", plan.extrasPerDay > 0),
             ("flame.fill", "Streaks and a weekly recap", true)
         ]
@@ -119,8 +119,10 @@ struct PaywallView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
 
                 VStack(spacing: 12) {
-                    planRow(.yearly, tag: store.offersTrial ? "7 days free" : nil).arrive(5)
-                    planRow(.weekly, tag: nil).arrive(6)
+                    ForEach(Array(store.onSale.enumerated()), id: \.element) { index, option in
+                        planRow(option, tag: option == .yearly && store.offersTrial ? "7 days free" : nil)
+                            .arrive(5 + Double(index) * 0.7)
+                    }
                 }
 
                 Text(terms)
@@ -174,7 +176,7 @@ struct PaywallView: View {
         if plan == .yearly {
             return store.offersTrial ? "Start my 7 free days" : "Subscribe for \(store.price(.yearly)) a year"
         }
-        return "Subscribe for \(store.price(.weekly)) a week"
+        return "Subscribe for \(store.price(plan)) a \(plan.period)"
     }
 
     private var terms: String {
@@ -183,7 +185,7 @@ struct PaywallView: View {
                 ? "Free for 7 days, then \(store.price(.yearly)) a year. Renews each year until you cancel. Cancel anytime in your Apple account."
                 : "\(store.price(.yearly)) a year, charged today. Renews each year until you cancel. Cancel anytime in your Apple account."
         }
-        return "\(store.price(.weekly)) a week, charged today. Renews each week until you cancel. Cancel anytime in your Apple account."
+        return "\(store.price(plan)) a \(plan.period), charged today. Renews each \(plan.period) until you cancel. Cancel anytime in your Apple account."
     }
 
     private func buy() {
@@ -213,6 +215,11 @@ struct PaywallView: View {
         }
     }
 
+    private func detail(_ option: Plan) -> String {
+        guard option == .yearly, let saving = store.yearlySaving else { return option.detail }
+        return "\(option.detail) · Save \(saving)%"
+    }
+
     private func planRow(_ option: Plan, tag: String?) -> some View {
         let selected = plan == option
         return Button {
@@ -235,7 +242,7 @@ struct PaywallView: View {
                         if let tag { TagPill(text: tag) }
                     }
                     Text(option.includes).font(.fy(13, .medium))
-                    Text(option.detail).font(.fy(12)).foregroundStyle(Theme.inkSoft)
+                    Text(detail(option)).font(.fy(12)).foregroundStyle(Theme.inkSoft)
                 }
                 Spacer()
                 Text(store.price(option)).font(.fy(22, .medium)).tracking(-0.5)

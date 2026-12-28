@@ -564,12 +564,12 @@ struct ScheduleFields: View {
                             }
                             .buttonStyle(PressStyle())
                             .accessibilityAddTraits(selected ? .isSelected : [])
-                            // Someone on the yearly plan has one a day.
+                            // Someone on the yearly or monthly plan has one a day.
                             .disabled(count > (store?.activePlan?.messagesPerDay ?? 3))
                             .opacity(count > (store?.activePlan?.messagesPerDay ?? 3) ? 0.4 : 1)
                         }
                     }
-                    Text("Twice and 3 times a day come with the weekly plan. The yearly plan brings one message a day.")
+                    Text("Twice and 3 times a day come with the weekly plan. The yearly and monthly plans bring one message a day.")
                         .font(.fy(12)).foregroundStyle(Theme.inkSoft)
                         .fixedSize(horizontal: false, vertical: true)
                 }

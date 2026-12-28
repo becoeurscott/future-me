@@ -59,6 +59,28 @@
           "subscriptionGroupID": "22759144",
           "type": "RecurringSubscription",
           "winbackOffers": []
+        },
+        {
+          "adHocOffers": [],
+          "codeOffers": [],
+          "displayPrice": "9.99",
+          "familyShareable": false,
+          "groupNumber": 3,
+          "internalID": "6852293700",
+          "introductoryOffer": null,
+          "localizations": [
+            {
+              "description": "A daily message, month by month",
+              "displayName": "Monthly",
+              "locale": "en_US"
+            }
+          ],
+          "productID": "com.ebenezer.futureme.monthly",
+          "recurringSubscriptionPeriod": "P1M",
+          "referenceName": "Monthly",
+          "subscriptionGroupID": "22759144",
+          "type": "RecurringSubscription",
+          "winbackOffers": []
         }
       ]
     }
