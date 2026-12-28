@@ -4,13 +4,14 @@ import http from "node:http";
 import type { AddressInfo } from "node:net";
 import { after, before, beforeEach, test } from "node:test";
 import type { FastifyInstance } from "fastify";
+import type { Situation } from "../src/types.ts";
 
 // What happens before a message is delivered. A stand-in plays Claude: nothing here reaches the real one.
 type Step = "write" | "check" | "learn";
 const asked: { step: Step; content: string; system: string; model: string; fallbacks?: unknown }[] = [];
 let replies: Partial<Record<Step, unknown[]>> = {};
 const good = `Hey babe. It's Ana. ${"I can see how much you want those evenings back, and I'm on your side today. ".repeat(5)}One thing right now: open the notes for your idea and write one line.`;
-const made = (change: object = {}) => ({ reading: "They need courage.", approach: "encourage", facts: ["evenings"], lesson: "", script: good, theme: "evenings back", ...change });
+const made = (change: object = {}) => ({ reading: "They need courage.", approach: "encourage", facts: ["evenings"], lesson: "", hook: "You said evenings.", line: "Your evenings are yours.", script: good, theme: "evenings back", ...change });
 
 const claude = http.createServer((request, response) => {
   let raw = "";
@@ -40,9 +41,9 @@ const { buildApp } = await import("../src/app.ts");
 const { learn } = await import("../src/behaviour.ts");
 const { addDays, weekdayIndex } = await import("../src/day.ts");
 const { openDatabase } = await import("../src/db.ts");
-const { lessonsFor } = await import("../src/lessons.ts");
-const { profileSchema } = await import("../src/types.ts");
-const { describe, learnFromReel, writeMessage } = await import("../src/writer.ts");
+const { allLessons, lessonsFor } = await import("../src/lessons.ts");
+const { profileSchema, situations } = await import("../src/types.ts");
+const { describe, edges, learnFromReel, writeMessage } = await import("../src/writer.ts");
 const { fallbackScript } = await import("../src/scripts.ts");
 
 const today = "2026-12-25"; // a Friday
@@ -66,7 +67,7 @@ const profile = { firstName: "Sam", goal: "business", why: "I want my evenings b
 const quiet = { stage: "new" as const, noticed: [], speakNow: [], record: [] };
 const context = (change: object = {}) => ({
   profile: profileSchema.parse(profile), situation: "gymDay" as const, slot: 0, aboutMe: "", listeningStreak: 0, trainingStreak: 0, daysDone: 0,
-  notes: [], feedback: [], recentCheckIns: [], recentThemes: [], recentApproaches: [], lessons: [], behaviour: quiet, ...change,
+  notes: [], feedback: [], recentCheckIns: [], recentThemes: [], recentApproaches: [], recentMessages: [], lessons: [], behaviour: quiet, ...change,
 });
 
 async function signIn() {
@@ -116,8 +117,8 @@ test("a message that fails the check is written again with the reasons, and neve
   assert.deepEqual(asked.map((item) => item.step), ["write", "check", "write", "check"]);
   assert.match(asked[2]!.content, /It invents a dinner\./);
 
-  // Twice wrong: a built-in script goes out instead.
-  replies = { write: [made({ script: bad }), made({ script: bad })], check: [{ problems: ["Invented."] }, { problems: ["Invented."] }] };
+  // Wrong three times: a built-in script goes out instead.
+  replies = { write: [made({ script: bad }), made({ script: bad }), made({ script: bad })], check: [{ problems: ["Invented."] }, { problems: ["Invented."] }, { problems: ["Invented."] }] };
   const notes: string[] = [];
   const safe = await writeMessage(context(), 0, (note) => notes.push(note));
   assert.equal(safe.writtenBy, "library");
@@ -132,9 +133,9 @@ test("a small model does the checking, taught by the writer's rules and worked e
   assert.equal(check!.model, "claude-haiku-5-5");
   assert.equal(write!.fallbacks, "default");
   assert.equal(check!.fallbacks, undefined, "Haiku has no server-side fallback, so none is asked for");
-  assert.match(check!.system, /What makes a message good[\s\S]*Hard rules[\s\S]*What to report[\s\S]*What to leave alone/);
-  assert.equal(check!.system.match(/<example>/g)?.length, 6);
-  assert.equal(check!.system.match(/Problems: none\./g)?.length, 3, "as many good messages as bad ones, so it learns to let good ones through");
+  assert.match(check!.system, /What makes a message move someone[\s\S]*Hard rules[\s\S]*What to report[\s\S]*What to leave alone/);
+  assert.equal(check!.system.match(/<example>/g)?.length, 8);
+  assert.equal(check!.system.match(/Problems: none\./g)?.length, 4, "as many good messages as bad ones, so it learns to let good ones through");
 });
 
 test("when the small model gives no answer, the writer's model checks instead", async () => {
@@ -260,9 +261,9 @@ test("people can read what was noticed and have it forgotten", async () => {
   assert.equal((await call("GET", "/progress")).json().totalWorkouts, 10, "their history stays");
 });
 
-const lesson = (id: string, change: object = {}) => ({ id, idea: `Idea ${id}`, whyItLands: "", whatPeopleNeed: "", approach: "encourage" as const, areas: [] as string[], likes: 0, comments: 0, commentsRead: 0, ...change });
+const lesson = (id: string, change: object = {}) => ({ id, idea: `Idea ${id}`, whyItLands: "", whatPeopleNeed: "", how: "", situations: [] as Situation[], approach: "encourage" as const, areas: [] as string[], likes: 0, comments: 0, commentsRead: 0, ...change });
 
-test("the reel lessons a person gets are about their life, and the best loved come first", async () => {
+test("the speech lessons a person gets are about their life, and the best loved come first", async () => {
   const lessons = [
     lesson("any", { likes: 900_000 }), lesson("money", { areas: ["money"], likes: 10 }), lesson("moneyLoved", { areas: ["money"], likes: 5000, comments: 800 }),
     lesson("love", { areas: ["love"], likes: 900_000 }), lesson("faith", { areas: ["faith", "money"], likes: 900_000 }), lesson("used", { areas: ["money"] }),
@@ -275,10 +276,28 @@ test("the reel lessons a person gets are about their life, and the best loved co
   assert.equal((await writeMessage(context({ lessons: [lessons[1]] }), 0)).lesson, null);
 });
 
+test("each kind of day gets its own lessons, and a hard moment only gentle ones", () => {
+  const who = profileSchema.parse(profile);
+  for (const situation of situations) {
+    const picked = lessonsFor(who, [], undefined, situation);
+    assert.ok(picked.length >= 2, `${situation} has lessons`);
+    assert.ok(picked[0]!.situations.includes(situation), `${situation} comes first`);
+    if (situation === "struggling") assert.ok(picked.every((item) => item.approach === "comfort" && item.situations.includes("struggling")));
+  }
+  for (const item of allLessons) assert.ok(item.how && item.idea, `${item.id} says how it is built`);
+  const [first] = lessonsFor(who, [], undefined, "afterMiss");
+  assert.notEqual(lessonsFor(who, [first!.id], undefined, "afterMiss")[0]!.id, first!.id, "not the same one twice running");
+});
+
+test("the writer sees how the last messages began and ended", () => {
+  assert.deepEqual(edges("Hey Sam. It's you. You came back. A middle. More of it. So go. Open the book."), { began: "Hey Sam. It's you. You came back.", ended: "So go. Open the book." });
+  assert.match(describe(context({ recentMessages: [{ began: "Hey Sam.", ended: "Open the book." }] })), /how_recent_messages_began_and_ended[\s\S]*Open the book\./);
+});
+
 test("a reel is studied together with its comments", async () => {
-  replies = { learn: [{ idea: "Small starts count.", whyItLands: "It takes the pressure off.", whatPeopleNeed: "Permission to begin badly.", approach: "practical", areas: ["work", "nonsense"] }, { idea: "", whyItLands: "", whatPeopleNeed: "", approach: "practical", areas: [] }] };
+  replies = { learn: [{ idea: "Small starts count.", whyItLands: "It takes the pressure off.", whatPeopleNeed: "Permission to begin badly.", how: "It opens on one small act.", situations: ["dayOne"], approach: "practical", areas: ["work", "nonsense"] }, { idea: "", whyItLands: "", whatPeopleNeed: "", how: "", situations: [], approach: "practical", areas: [] }] };
   assert.deepEqual(await learnFromReel({ file: "a.mp4", text: "Just start.", likes: 1200, commentCount: 90, comments: ["I needed this today", "Starting tonight"] }), {
-    idea: "Small starts count.", whyItLands: "It takes the pressure off.", whatPeopleNeed: "Permission to begin badly.", approach: "practical", areas: ["work"], likes: 1200, comments: 90, commentsRead: 2,
+    idea: "Small starts count.", whyItLands: "It takes the pressure off.", whatPeopleNeed: "Permission to begin badly.", how: "It opens on one small act.", situations: ["dayOne"], approach: "practical", areas: ["work"], likes: 1200, comments: 90, commentsRead: 2,
   });
   assert.match(asked[0]!.content, /I needed this today/);
   assert.equal(await learnFromReel({ file: "b.mp4", text: "Buy my course." }), null);

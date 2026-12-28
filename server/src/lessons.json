@@ -1,1 +1,266 @@
-{ "lessons": [] }
+{
+  "lessons": [
+    {
+      "id": "fear-as-direction",
+      "idea": "Falling short still moves you, as long as you are facing the thing you want.",
+      "whyItLands": "",
+      "whatPeopleNeed": "",
+      "how": "Name the exact fear or pattern they told us about. Give it one short sentence that turns it around. Say that sentence again near the end, when it has come to mean more.",
+      "approach": "challenge",
+      "situations": [
+        "dayOne",
+        "afterMiss"
+      ],
+      "areas": [],
+      "likes": 0,
+      "comments": 0,
+      "commentsRead": 0
+    },
+    {
+      "id": "first-act",
+      "idea": "One finished act early on changes what the rest of the day feels like.",
+      "whyItLands": "",
+      "whatPeopleNeed": "",
+      "how": "Open on one plain, physical act. Say what it sets off, link by link, each link bigger than the last, until it touches the thing they want. End back on the act.",
+      "approach": "practical",
+      "situations": [
+        "dayOne",
+        "gymDay"
+      ],
+      "areas": [],
+      "likes": 0,
+      "comments": 0,
+      "commentsRead": 0
+    },
+    {
+      "id": "who-it-reaches",
+      "idea": "What you do today does not stop with you: someone they named is watching or waiting at the other end of it.",
+      "whyItLands": "",
+      "whatPeopleNeed": "",
+      "how": "Start with the smallest thing they could do today. Follow it outward to the one person they told us about, and stop there, on that person's face. Then come straight back to today.",
+      "approach": "reflect",
+      "situations": [
+        "dayOne",
+        "gymDay",
+        "onStreak"
+      ],
+      "areas": [
+        "family",
+        "love"
+      ],
+      "likes": 0,
+      "comments": 0,
+      "commentsRead": 0
+    },
+    {
+      "id": "use-the-hard-part",
+      "idea": "The part of the day they dread is the part that counts, so it can be met on purpose.",
+      "whyItLands": "",
+      "whatPeopleNeed": "",
+      "how": "Describe the unpleasant bit honestly and exactly. Do not soften it. Then turn it with one command, so the hard part becomes the job and not the obstacle.",
+      "approach": "challenge",
+      "situations": [
+        "gymDay"
+      ],
+      "areas": [],
+      "likes": 0,
+      "comments": 0,
+      "commentsRead": 0
+    },
+    {
+      "id": "one-voice",
+      "idea": "In a flat, cold moment somebody has to begin, and beginning small is enough to change the air.",
+      "whyItLands": "",
+      "whatPeopleNeed": "",
+      "how": "Paint the heavy moment in two or three physical details. Let one small act break it. Show the moment shift slightly. Hand them that act.",
+      "approach": "encourage",
+      "situations": [
+        "gymDay"
+      ],
+      "areas": [],
+      "likes": 0,
+      "comments": 0,
+      "commentsRead": 0
+    },
+    {
+      "id": "one-step-further",
+      "idea": "Wanting something is tested one step past the point where turning back would be easy.",
+      "whyItLands": "",
+      "whatPeopleNeed": "",
+      "how": "Go in steps, each sentence asking slightly more than the last. Name the point where they usually turn back. Ask for exactly one step beyond it, today.",
+      "approach": "challenge",
+      "situations": [
+        "gymDay",
+        "dayOne"
+      ],
+      "areas": [],
+      "likes": 0,
+      "comments": 0,
+      "commentsRead": 0
+    },
+    {
+      "id": "cost-of-comfort",
+      "idea": "Staying where it is comfortable has a price too. It is only quieter.",
+      "whyItLands": "",
+      "whatPeopleNeed": "",
+      "how": "Set two paths side by side in matching sentences: the easy one and the one they said they want. Let the easy one speak first and sound reasonable. End on what it quietly takes.",
+      "approach": "challenge",
+      "situations": [
+        "gymDay",
+        "onStreak"
+      ],
+      "areas": [],
+      "likes": 0,
+      "comments": 0,
+      "commentsRead": 0
+    },
+    {
+      "id": "solid-ground",
+      "idea": "After a miss, look at what is still standing. That is what you build on.",
+      "whyItLands": "",
+      "whatPeopleNeed": "",
+      "how": "Say the miss plainly, once, with no softening. Then list two or three real things it did not touch, taken from what they have done or told us. Turn the list into the ground they are standing on now.",
+      "approach": "encourage",
+      "situations": [
+        "afterMiss"
+      ],
+      "areas": [],
+      "likes": 0,
+      "comments": 0,
+      "commentsRead": 0
+    },
+    {
+      "id": "one-thing-left",
+      "idea": "A setback clears away what was only for show and leaves the one thing that matters.",
+      "whyItLands": "",
+      "whatPeopleNeed": "",
+      "how": "Strip away what does not matter today, one short sentence each: the plan, the perfect record, the catching up. Leave one thing standing at the end and point at it.",
+      "approach": "practical",
+      "situations": [
+        "afterMiss"
+      ],
+      "areas": [],
+      "likes": 0,
+      "comments": 0,
+      "commentsRead": 0
+    },
+    {
+      "id": "next-point",
+      "idea": "A missed day is one point in a very long match. The skill is closing it and playing the next one with everything.",
+      "whyItLands": "",
+      "whatPeopleNeed": "",
+      "how": "Shrink the miss to its true size in one line. Close it, firmly. Then put the whole weight of the message on the very next move, as if it were the only one that counts.",
+      "approach": "challenge",
+      "situations": [
+        "afterMiss"
+      ],
+      "areas": [],
+      "likes": 0,
+      "comments": 0,
+      "commentsRead": 0
+    },
+    {
+      "id": "proud-of-the-bad-days",
+      "idea": "The days they did it without feeling like it say more about them than the good ones.",
+      "whyItLands": "",
+      "whatPeopleNeed": "",
+      "how": "Pass over the count quickly. Go to a hard day they told us about and did it anyway, and call that one the one to be proud of. Ask for today in the same spirit.",
+      "approach": "celebrate",
+      "situations": [
+        "onStreak"
+      ],
+      "areas": [],
+      "likes": 0,
+      "comments": 0,
+      "commentsRead": 0
+    },
+    {
+      "id": "nobody-saw",
+      "idea": "What will one day look easy is being built right now, in hours nobody sees.",
+      "whyItLands": "",
+      "whatPeopleNeed": "",
+      "how": "Describe the unseen repetitions in plain physical detail that follows from their goal. Then say what those hours are. Keep it in the present: never say how it turned out.",
+      "approach": "celebrate",
+      "situations": [
+        "onStreak"
+      ],
+      "areas": [],
+      "likes": 0,
+      "comments": 0,
+      "commentsRead": 0
+    },
+    {
+      "id": "what-it-cannot-reach",
+      "idea": "When something hurts and is out of your hands, there is still a list of what it cannot reach.",
+      "whyItLands": "",
+      "whatPeopleNeed": "",
+      "how": "Grant what was lost or hurt, first and fully. Then two or three short lines that begin the same way, each naming something it cannot touch, moving inward, ending on the most personal. Quiet, never triumphant.",
+      "approach": "comfort",
+      "situations": [
+        "struggling"
+      ],
+      "areas": [],
+      "likes": 0,
+      "comments": 0,
+      "commentsRead": 0
+    },
+    {
+      "id": "say-it-then-stay",
+      "idea": "A hard thing said plainly is easier to hold than one that is talked around.",
+      "whyItLands": "",
+      "whatPeopleNeed": "",
+      "how": "Say the hard fact in one plain sentence, in their words. Leave it there for a moment. The next sentence does not fix it; it stays with them. Then something very small that is still theirs to do.",
+      "approach": "comfort",
+      "situations": [
+        "struggling"
+      ],
+      "areas": [],
+      "likes": 0,
+      "comments": 0,
+      "commentsRead": 0
+    },
+    {
+      "id": "a-full-day",
+      "idea": "A day can be full without anything being achieved in it.",
+      "whyItLands": "",
+      "whatPeopleNeed": "",
+      "how": "Name three very small human things that make a day whole, in a few words each. Then one sentence that says that counts as a whole day. Leave them light.",
+      "approach": "comfort",
+      "situations": [
+        "restDay"
+      ],
+      "areas": [],
+      "likes": 0,
+      "comments": 0,
+      "commentsRead": 0
+    },
+    {
+      "id": "carry-a-question",
+      "idea": "Rest keeps you fresh when you stay curious. It only makes you dull when you stop wondering.",
+      "whyItLands": "",
+      "whatPeopleNeed": "",
+      "how": "Open on a picture from ordinary life. Give them the day off completely. Leave one open, enjoyable question about the thing they want, to carry around and not answer.",
+      "approach": "reflect",
+      "situations": [
+        "restDay"
+      ],
+      "areas": [],
+      "likes": 0,
+      "comments": 0,
+      "commentsRead": 0
+    },
+    {
+      "id": "the-exact-detail",
+      "idea": "One exact thing noticed about someone says more love than any amount of praise.",
+      "whyItLands": "",
+      "whatPeopleNeed": "",
+      "how": "Choose the single most particular thing they told us. Open on it, plainly, without explaining why it matters. Let it do the work that adjectives would do, and come back to it at the end.",
+      "approach": "encourage",
+      "situations": [],
+      "areas": [],
+      "likes": 0,
+      "comments": 0,
+      "commentsRead": 0
+    }
+  ]
+}

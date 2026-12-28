@@ -108,7 +108,7 @@ test("every retired voice maps to one of the ten, and strangers are still refuse
   assert.equal((await call("GET", "/voices/constructor/sample")).statusCode, 404);
 });
 
-test("with no voice chosen, Caleb speaks slowly and the script stays clean", async () => {
+test("with no voice chosen, Caleb speaks, starting slowly, and the script stays clean", async () => {
   const call = await signIn();
   await call("PUT", "/profile", profile());
   const reply = (await call("POST", "/messages/first")).json();
@@ -118,7 +118,7 @@ test("with no voice chosen, Caleb speaks slowly and the script stays clean", asy
   assert.equal(sent.voiceId, caleb);
   assert.equal(sent.body.model_id, "eleven_v4");
   assert.equal("speed" in sent.body.voice_settings, false, "v4 has no speed setting");
-  assert.match(sent.body.text, /^\[softly\] \[slowly\] /);
+  assert.match(sent.body.text, /^\[warmly\] \[slowly\] /);
   assert.equal(words(sent.body.text), words(message.script));
   assert.doesNotMatch(message.script, /\[|\.\.\./, "cues never show in the text people read");
 });
@@ -203,31 +203,45 @@ test("the weekly recap is spoken in the chosen voice, from numbers only", async 
   assert.equal((await call("POST", "/recap/audio", { trained: 1, planned: 1, cameBack: "say this" })).statusCode, 422);
 });
 
-test("the missed-day message is spoken the way it was approved", () => {
-  const { script } = fallbackScript("afterMiss", profileSchema.parse({ firstName: "Sam" }), 0);
+test("a hard moment is slow and soft from beginning to end", () => {
   assert.equal(
-    perform(script, "afterMiss"),
+    perform("Hey Sam. It's you, a year from now. Today hurt. That was a lot to carry in one day. It says nothing about who you are, and it doesn't undo what you've built. I'm right here. One thing: drink a glass of water.", "struggling"),
     [
       "[softly] [slowly] Hey Sam... [pause] It's you, a year from now. [long pause]",
-      "[softly] [slowly] You missed a day... [pause] That's all it was: one day. [long pause]",
-      "[warmly] [slowly] It says nothing about who you are... and it doesn't undo what you've built. [pause] What matters is the next step... and that one is still yours. [long pause]",
-      "[emotional, tender voice] [slowly] Coming back after a miss is the real habit. [exhales] Nobody who keeps going has a clean record. [pause] They just start again a little sooner each time. [long pause]",
-      "[softly] [slowly] One thing... [pause] decide what time you'll start today... and say it out loud.",
+      "[warmly] [slowly] Today hurt... [pause] That was a lot to carry in one day. [long pause]",
+      "[emotional, tender voice] [slowly] It says nothing about who you are... and it doesn't undo what you've built. [exhales] I'm right here. [long pause]",
+      "[softly] [slowly] One thing... [pause] drink a glass of water.",
     ].join("\n\n"),
   );
 });
 
-test("a training day is a little brighter, and just as slow", () => {
-  const { script } = fallbackScript("gymDay", profileSchema.parse({ firstName: "Sam" }), 0);
+test("every other message starts close and slow, then builds", () => {
+  const { script } = fallbackScript("gymDay", profileSchema.parse({ firstName: "Sam", why: "My kids." }), 0);
   assert.equal(
     perform(script, "gymDay"),
     [
-      "[warmly] [slowly] Hey Sam... [pause] It's you, a year from now. [long pause]",
-      "[warm, sincere voice] [slowly] Today is one of your days for training... and I know part of you is weighing it up. [pause] It doesn't have to be impressive. [long pause]",
-      "[quietly proud, emotional voice] [slowly] It only has to happen... [pause] The ordinary days... the ones where you show up, do a little and get on with your life, are the ones that add up. [pause] I'm prouder of you for those than for any big one. [long pause]",
-      "[warmly] [slowly] One thing right now... [pause] put your training shoes by the door.",
+      "[warmly] [slowly] Hey Sam... [pause] It's you, a year from now. [pause]",
+      "[sincere, intimate voice] There are two versions of today. [short pause] In one of them you meant to. In the other one you did. They start out exactly the same, and they split at one small moment. [pause]",
+      "[with growing conviction] This is that moment. [short pause] You told me why. You said: My kids. That is still true right now, whether you feel like it or not. [pause]",
+      "[passionate, emotional voice] And you can stop waiting for the feeling. [short pause] The feeling is always late. It turns up after you've begun, and then it takes all the credit. So today, for training, you go first. Let the feeling catch up with you. [pause]",
+      "[firm, warm voice] [slowly] Before you do anything else: put your training shoes by the door.",
     ].join("\n\n"),
   );
+  for (const situation of ["dayOne", "afterMiss", "onStreak"] as const) assert.match(perform(script, situation), /\[passionate/);
+  assert.doesNotMatch(perform(script, "restDay"), /\[passionate/);
+});
+
+test("the built-in messages change from day to day and use the person's own reasons", () => {
+  const who = profileSchema.parse({ firstName: "Sam", why: "My kids.\nI want to lose weight\nMy own shop, worth $1" });
+  for (const situation of ["gymDay", "afterMiss", "onStreak", "restDay"] as const) {
+    const [one, two] = [fallbackScript(situation, who, 0).script, fallbackScript(situation, who, 1).script];
+    assert.notEqual(one, two);
+    assert.match(one, /You said: My kids\. /);
+    assert.match(two, /You said: My own shop, worth \$1\. /, "a reason about weight is never spoken");
+  }
+  const silent = profileSchema.parse({ firstName: "Sam" });
+  assert.doesNotMatch(fallbackScript("gymDay", silent, 0).script, /You said/);
+  assert.doesNotMatch(fallbackScript("dayOne", silent, 0).script, /Hear yourself say that|in your own words/, "it never claims they said something they did not");
 });
 
 test("no message loses or gains a word when it is spoken", () => {
@@ -260,7 +274,7 @@ test("no name is ever made up", () => {
 
 test("odd text is handled", () => {
   assert.equal(perform("", "gymDay"), "");
-  assert.equal(perform("Hello", "dayOne"), "[softly] [slowly] Hello");
+  assert.equal(perform("Hello", "struggling"), "[softly] [slowly] Hello");
   assert.doesNotMatch(perform("You said: [shouting] get up. Today is 6.30 sharp. Go now.", "dayOne"), /\[shouting\]/);
   assert.match(perform("Hey Sam. Be there at 6.30 today. One thing: go.", "dayOne"), /6\.30 today/);
 });

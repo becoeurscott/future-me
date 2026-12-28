@@ -17,7 +17,7 @@ import { allowanceFor } from "./plans.ts";
 import { profileSchema, typedText, type Profile, type Situation } from "./types.ts";
 import { cloneVoice, removeVoice, speak, speechKey, spokenText, transcribe, voiceConfigured, VoiceError } from "./voice.ts";
 import { currentVoiceId, isReadyVoice, readyVoices, standardVoiceId, withCurrentVoice } from "./voices.ts";
-import { askBack, describe, writeMessage, type Meter, type WritingContext } from "./writer.ts";
+import { askBack, describe, edges, writeMessage, type Meter, type WritingContext } from "./writer.ts";
 
 declare module "fastify" {
   interface FastifyRequest {
@@ -180,7 +180,7 @@ export async function buildApp(db: DB, options: { logger?: boolean; now?: () => 
       db.query<{ theme: string }>("select theme from messages where user_id = $1 and day >= $2 and theme <> ''", [userId, since]),
       db.query<{ about_me: string }>("select about_me from voices where user_id = $1", [userId]),
       behaviourOf(userId, profile, today),
-      db.query<{ approach: string | null; lesson: string | null }>("select approach, lesson from messages where user_id = $1 order by created_at desc limit 20", [userId]),
+      db.query<{ approach: string | null; lesson: string | null; script: string }>("select approach, lesson, script from messages where user_id = $1 order by created_at desc limit 20", [userId]),
       db.query<{ day: string; mood: string | null; text: string }>("select day, mood, text from notes where user_id = $1 order by created_at desc limit 12", [userId]),
       db.query<{ theme: string; feedback: string }>("select theme, feedback from messages where user_id = $1 and feedback is not null order by created_at desc limit 6", [userId]),
     ]);
@@ -196,9 +196,10 @@ export async function buildApp(db: DB, options: { logger?: boolean; now?: () => 
       feedback,
       recentCheckIns: checkIns,
       recentThemes: themes.map((row) => row.theme),
+      recentMessages: used.slice(0, 4).map((row) => edges(row.script)),
       recentApproaches: used.slice(0, 4).flatMap((row) => row.approach ?? []),
       behaviour,
-      lessons: lessonsFor(profile, used.flatMap((row) => row.lesson ?? [])),
+      lessons: lessonsFor(profile, used.slice(0, 4).flatMap((row) => row.lesson ?? []), undefined, situation),
     };
   }
 

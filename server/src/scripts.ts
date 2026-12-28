@@ -5,20 +5,30 @@ import { faithOf, goalOf, greeting, speakerTitle, type Profile, type Situation }
 // something that breaks the rules. Every one follows the same rules as the writer: no shame, no
 // promised results, no diet or medical advice, and one small action at the end.
 //
-// They fit any goal: {activity} and {step} are filled in from it. ScriptLibrary.swift in the app has
+// They fit any goal: {activity} and {step} are filled in from it, and {why} from what they told us. ScriptLibrary.swift in the app has
 // the same words for when there is no server: change both together.
 
-const bodies: Record<Exclude<Situation, "dayOne">, string> = {
-  gymDay:
-    "Today is one of your days for {activity}, and I know part of you is weighing it up. It doesn't have to be impressive. It only has to happen. The ordinary days, the ones where you show up, do a little and get on with your life, are the ones that add up. I'm prouder of you for those than for any big one.",
-  afterMiss:
-    "You missed a day. That's all it was: one day. It says nothing about who you are, and it doesn't undo what you've built. What matters is the next step, and that one is still yours. Coming back after a miss is the real habit. Nobody who keeps going has a clean record. They just start again a little sooner each time.",
-  onStreak:
-    "Look at what you've been doing. Day after day, you've shown up, and nobody had to push you. That isn't luck. That's you. Don't make today special. Make it ordinary, the way the others were. I know it didn't feel like much while you were doing it. Most of those days were plain, and a few were hard. You came anyway, and that's the part I trust.",
-  restDay:
-    "Nothing is asked of you today. This isn't one of your days for {activity}, and rest is part of the plan, not a gap in it. Let today be easy, and enjoy something that has nothing to do with your goal. Your mind does its quiet work on days like this. You haven't lost anything by stopping. You're keeping a promise to come back fresh.",
-  struggling:
-    "I can hear that right now is hard. You don't have to fix the whole day, and you don't have to feel strong to take one small step. Breathe out slowly. I'm right here, and I'm not going anywhere. Hard moments pass, even when it doesn't feel like they will. You've come through every one of them so far.",
+// Each kind of day has two, used on alternate days. {why} is one of their own reasons, a different one each time.
+const bodies: Record<Exclude<Situation, "dayOne">, string[]> = {
+  gymDay: [
+    "There are two versions of today. In one of them you meant to. In the other one you did. They start out exactly the same, and they split at one small moment. This is that moment. {why}That is still true right now, whether you feel like it or not. And you can stop waiting for the feeling. The feeling is always late. It turns up after you've begun, and then it takes all the credit. So today, for {activity}, you go first. Let the feeling catch up with you.",
+    "After everything that has asked for your time, you still want this. You got busy, and you still want it. You got tired, and you still want it. Do you know what that is? A passing wish doesn't survive that. This one did. {why}So don't treat it like one more job on the list. Today has room for {activity}, ten honest minutes of it, and those ten minutes belong to nobody but you. Not to the noise. Not to the phone. Not to whoever shouts loudest. Take them first. Take them now, while they're still yours.",
+  ],
+  afterMiss: [
+    "You missed a day. There. That's the whole story, and it's already over. It doesn't get a vote on this one. Look at what it didn't touch: you still want this, you still know why, and you're still here, listening. {why}None of that went anywhere. Anyone can keep going while it's going well. Coming back is the harder thing, and the stronger one, and it's right in front of you. So no catching up. No making up for it. No speech. You come back, today, and that's the day that counts.",
+    "Here's what a missed day wants. It wants a second one. That's how it wins: not by stopping you once, but by getting you to believe that you've stopped. You haven't. {why}You wouldn't still be listening if that had changed. So close the door on that day, gently, and turn around. The next move is yours, and it's the only one that matters now. Not a perfect week. Not a fresh start on Monday. One move, today, from exactly where you are standing.",
+  ],
+  onStreak: [
+    "Say this slowly to yourself: I said I would, and I did. And then you did it again. And again. Nobody dragged you. Nobody was checking. {why}You said that once, and now you're saying it with what you do. I want you to notice the days you didn't feel like it, because those are the ones I'm proudest of. Anyone can turn up in a good mood. You turned up anyway. So don't stop to admire it, not yet. Put today on top of it. One more, while it's warm.",
+    "This is what it looks like, you know. Not the big moment. This. Another plain day, and you, doing what you said you'd do. {why}It's easy to miss how strong that is, because it doesn't make a sound. But you've built something here, one day on top of another, and every one of them is yours. Nobody can do it for you and nobody can take it back. Now comes the quiet temptation: to coast. You know better than that. Go and meet today for {activity} as if it were the first one, with everything you've learned since.",
+  ],
+  restDay: [
+    "Put it down today. All of it. This isn't a day for {activity}, and you don't owe anyone an effort. I mean it. Eat something good, slowly. Let someone make you laugh. Go outside for no reason at all. That counts as a whole day. {why}That will be right where you left it, and you'll walk back to it lighter. The people who last are the ones who know how to stop, and then come back hungry. So be off, properly, all the way off. You've got something worth coming back to.",
+    "No plans from me today. No push. You're off, and I'd like you to enjoy it without looking over your shoulder. {why}You're allowed to put that down for a day and still mean every word of it. Think of today as the breath in the middle of the song. It isn't silence. It's what lets the next line come out strong. So wander a little. Take the slow way round. And if one good idea about what comes next happens to find you, let it come and sit down next to you. Don't chase it.",
+  ],
+  struggling: [
+    "I can hear that right now is hard. You don't have to fix the whole day, and you don't have to be strong for me. Breathe out, slowly. I'm right here, and I'm not going anywhere. This moment is heavy, and it is still only a moment. It can't reach what you care about. It can't reach the reasons you started. It can't reach the part of you that asked for help just now, and that part is stronger than you think.",
+  ],
 };
 
 const faithLines: Record<Exclude<Situation, "dayOne">, string[]> = {
@@ -44,12 +54,12 @@ const faithLines: Record<Exclude<Situation, "dayOne">, string[]> = {
   ],
 };
 
-const actions: Record<Exclude<Situation, "dayOne">, string> = {
-  gymDay: "One thing right now: {step}.",
-  afterMiss: "One thing: decide what time you'll start today, and say it out loud.",
-  onStreak: "One thing: {step}.",
-  restDay: "One small thing: look at your next planned day and decide what time you'll start.",
-  struggling: "One thing: drink a glass of water, then stand by a window for a minute.",
+const actions: Record<Exclude<Situation, "dayOne">, string[]> = {
+  gymDay: ["Before you do anything else: {step}.", "So, right now: {step}."],
+  afterMiss: ["Decide what time you start today, and say it out loud, right now.", "Pick the time you'll begin today. Say it out loud, so you hear yourself mean it."],
+  onStreak: ["Go on, then: {step}.", "Start here: {step}."],
+  restDay: ["Tonight, look at your next planned day and choose the time you'll start.", "Before you sleep, choose the time you'll start on your next planned day."],
+  struggling: ["One thing: drink a glass of water, then stand by a window for a minute."],
 };
 
 function opener(profile: Profile): string {
@@ -64,33 +74,49 @@ const bible = (profile: Profile) => {
   return faith.use !== "off" && faith.tradition === "christian";
 };
 
-const fill = (text: string, profile: Profile) => {
+/** Words no message may contain, not even inside something the person wrote. */
+export const offLimits = /\b(calorie|calories|diet|dieting|pounds|kilos|kilograms|lose weight|weight loss|supplement|supplements)\b/i;
+
+/** Their own reasons that can be said out loud, most important first. */
+const reasonsOf = (profile: Profile) => answerLines(profile.why).map((line) => line.replace(/[.!?\s]+$/, "")).filter((line) => line && !offLimits.test(line));
+
+/** One of their own reasons, said back to them. Nothing when they gave none that can be said. */
+function because(profile: Profile, variant: number): string {
+  const reasons = reasonsOf(profile);
+  const reason = reasons[variant % (reasons.length || 1)];
+  return reason ? `You told me why. You said: ${reason}. ` : "";
+}
+
+const fill = (text: string, profile: Profile, variant = 0) => {
   const goal = goalOf(profile);
-  return text.replace("{activity}", goal.activity).replace("{step}", goal.step);
+  // Functions, so a "$" in the person's own words is kept as it is.
+  return text.replace("{activity}", () => goal.activity).replace("{step}", () => goal.step).replace("{why}", () => because(profile, variant));
 };
 
 export function fallbackScript(situation: Situation, profile: Profile, variant: number): { script: string; theme: string } {
   if (situation === "dayOne") {
     // The first reason is the one that matters most to them.
-    const reasons = answerLines(profile.why);
-    const reason = (reasons[0] ?? "").replace(/[.!?]+$/, "");
-    const why = reason ? `You told me why it matters. ${reasons.length > 1 ? "First of all, you" : "You"} said: ${reason}.` : "You know why it matters, even if it's hard to put into words.";
+    const reasons = reasonsOf(profile);
+    const why = reasons[0]
+      ? `You told me why it matters. ${reasons.length > 1 ? "First of all, you" : "You"} said: ${reasons[0]}. Hear yourself say that. People carry a thing like that around for years and never say it out loud. You just did. Some mornings you'll feel it and some mornings you won't, and on those mornings I'll say it back to you, in your own words, until you hear it again.`
+      : "You know why it matters, even if it's hard to put into words. You don't have to explain it to anyone, not even to me. You're here, and nobody made you come. Some mornings you'll feel it and some mornings you won't, and on those mornings I'll remind you of today, when you decided.";
     const parts = [
       profile.speaker.kind === "someone" ? `${opener(profile)} I'm glad you asked me to be here for this.` : opener(profile),
-      `${goalOf(profile).said} ${why} You don't need a perfect week. You need today, and then the next one. Some days will be easy and some won't, and both kinds count. I'll be here for each of them.`,
+      `${goalOf(profile).said} ${why} But you don't need me for that today. Today it's loud. So don't save it for a better week. Use it while it's loud.`,
     ];
     if (bible(profile)) {
       parts.push("Pray over this, and then move. Prayer and action belong together. James says faith without works is dead, so we'll do both, every day.");
     }
-    parts.push(fill("One thing for today: {step}. I'll talk to you tomorrow.", profile));
+    parts.push(fill("This is how it starts: {step}.", profile));
     return { script: parts.join(" "), theme: "day one" };
   }
-  const parts = [opener(profile), fill(bodies[situation], profile)];
+  const turn = Math.abs(variant);
+  const pick = (texts: string[]) => texts[turn % texts.length]!;
+  const parts = [opener(profile), fill(pick(bodies[situation]), profile, turn)];
   if (bible(profile)) {
-    const lines = faithLines[situation];
-    parts.push(lines[Math.abs(variant) % lines.length]!);
+    parts.push(pick(faithLines[situation]));
   }
-  parts.push(fill(actions[situation], profile));
+  parts.push(fill(pick(actions[situation]), profile));
   return { script: parts.join(" "), theme: `${situation} basics` };
 }
 

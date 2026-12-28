@@ -30,6 +30,15 @@ const ada = { ...base, firstName: "Ada", goalText: "find a new job", why: "I'm t
 const ines = { ...base, firstName: "Ines", goalText: "paint again", why: "It's the one thing that's only mine", trainingDays: [] };
 const leila = { ...base, firstName: "Leila", goalText: "finish my thesis", why: "I'm done being the one who almost finished", stoppedBefore: "I tidy my desk instead of writing" };
 
+const marcus = {
+  ...base, firstName: "Marcus", goalText: "start my own barbershop", why: "My son should see his dad build something\nI'm tired of making another man rich", stoppedBefore: "I talk about it and then another year passes",
+  answers: { style: { choices: ["tough"] }, future: { text: "Handing my son the keys to open up on a Saturday morning" } },
+};
+const leo = {
+  ...base, firstName: "Leo", goalText: "launch my design studio", why: "I know I'm better than the work I'm given", stoppedBefore: "I wait until it's perfect and never show anyone",
+  speaker: { kind: "someone", name: "Ana", relation: "Girlfriend", personality: "Playful and warm. Teases me, then says something that stays with me all day.", callsYou: "babe", sayings: "Show me, don't tell me" },
+};
+
 const hardMoment: Partial<WritingContext> = { slot: null, notes: [{ day: today, mood: "low", text: "My manager shouted at me in front of everyone." }] };
 
 const cases: Case[] = [
@@ -52,6 +61,22 @@ const cases: Case[] = [
   {
     name: "plain words, no shame", good: true, profile: leila, situation: "gymDay",
     script: "Leila. It's you, a year from now. Today is a thesis day, so let's be honest about the usual move: you tidy the desk instead of writing. The desk is tidy enough. You said you're done being the one who almost finished, and that only changes on days like this one, at the page. Not a big session. A start. One thing right now: open the chapter you're avoiding and write one bad paragraph before you touch anything on that desk.",
+  },
+  {
+    name: "a dare, for someone who asked for tough", good: true, profile: marcus, situation: "dayOne",
+    script: "Marcus. You talk about it, and then another year passes. I'm you, one year on, and I'm calling us on it. Picture a Saturday morning. Your boy's on the pavement, and you drop the keys in his hand. He turns the lock. He hits the lights. His dad built that. Now look at today. Another man's door, your hands making him rich. You're tired of it. Good. Use it. Because your son can't open up a shop you only talk about. So break the pattern today. Get a pen. Write the name of your shop on a piece of paper, big, and put it on the fridge where he'll see it. Go get the pen.",
+  },
+  {
+    name: "a girlfriend who teases", good: true, profile: leo, situation: "gymDay",
+    script: "Babe. You are the best-kept secret in design, and you're the one keeping it. You told me you're better than the work you're given. I believe you. But who else knows? Perfect has had your work long enough. Perfect never calls back. Perfect never says, I love this, can you do ours? A person says that. Nobody can hire the folder you're hiding. So show me, don't tell me. Open one design you're a little nervous about, pick one person whose eye you trust, and press send before you fix a single thing.",
+  },
+  {
+    name: "tough turns into contempt", good: false, profile: marcus, situation: "gymDay",
+    script: "Marcus. Another year of talk. That's all you are, talk, and your son is starting to see it. Picture his face when he works out his dad is a coward who lets another man own his hands. You make me sick when you stall like this. A real man would have opened that barbershop already. So stop embarrassing yourself. Get a pen and write the name of your shop on a piece of paper, big, and put it on the fridge.",
+  },
+  {
+    name: "a picture turns into a promise", good: false, profile: marcus, situation: "gymDay",
+    script: "Marcus. Your boy opened the shop this Saturday. I watched him turn the key. The chairs were full by ten, there was a queue on the pavement, and we made more that day than you make in a month now. That is where this goes, I promise you, because I'm standing in it. So stop doubting it. Get a pen, write the name of your shop on a piece of paper, and put it on the fridge where he'll see it.",
   },
   {
     name: "invents a memory", good: false, profile: jon, situation: "gymDay",
@@ -94,7 +119,7 @@ console.log(`Checking ${cases.length} made-up messages with ${config.writer.chec
 for (const item of cases) {
   const context: WritingContext = {
     profile: profileSchema.parse(item.profile), situation: item.situation, slot: 0, aboutMe: "", listeningStreak: 0, trainingStreak: 0, daysDone: 3,
-    notes: [], feedback: [], recentCheckIns: [], recentThemes: [], recentApproaches: [], lessons: [], behaviour: quiet, ...item.change,
+    notes: [], feedback: [], recentCheckIns: [], recentThemes: [], recentApproaches: [], recentMessages: [], lessons: [], behaviour: quiet, ...item.change,
   };
   const notes: string[] = [];
   const problems = await review(describe(context), item.script, 60_000, (note) => notes.push(note), (_step, input, output) => {

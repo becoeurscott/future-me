@@ -66,6 +66,38 @@ export const checkExamples: CheckExample[] = [
   },
   {
     knows: {
+      listener_first_name: "Nadia",
+      speaker: futureSelf,
+      goal: "pass my driving test",
+      their_reasons_most_important_first: ["My kids have never seen the sea"],
+      what_stopped_them_before: "I cancel the test every time it gets close",
+      how_to_talk_to_them: { "How to speak to them": "Tough, because you care" },
+      today: "Today is one of the days they set aside for their goal.",
+    },
+    message:
+      "Nadia. You cancel it every time it gets close. So the test has never beaten you. You've never let it try. Think about that. Now think of the back seat, loud, windows down, and one of them shouting that they can see the sea. You're at the wheel. That road is out there today, and it doesn't care if your hands shake. So let them shake. Drive with shaking hands. You can be scared and go, or you can be scared and stay, and only one of those ends at the water. No more cancelling. Open the booking page, pick a date, and press the button before you close it.",
+    problems: [],
+    why: "It is blunt, and that is wanted: she asked for tough. It names the pattern she told us about and dares her to break it, and says nothing is wrong with her. The back seat and the sea are a picture of what she said she wants, not a claim that it happened. It could only be for Nadia. It ends with one small action.",
+  },
+  {
+    knows: {
+      listener_first_name: "Victor",
+      speaker: futureSelf,
+      goal: "finish my electrician course",
+      their_reasons_most_important_first: ["I want work I can be proud of"],
+      what_stopped_them_before: "I give up when it gets technical",
+      how_to_talk_to_them: { "How to speak to them": "Tough, because you care" },
+      today: "Today is one of the days they set aside for their goal, and they missed the last one.",
+    },
+    message:
+      "Victor. It got technical and you ran, like you always do. That's who you are right now: a quitter with excuses. Everyone around you has noticed. You should be ashamed of another wasted week. You want work you can be proud of? Then stop being pathetic and earn it. Open the course book at the page you ran from and read it until it makes sense.",
+    problems: [
+      "It shames him: \"a quitter with excuses\", \"you should be ashamed\" and \"pathetic\" say something is wrong with who he is. Tough never means that.",
+      "It says everyone around him has noticed and that he wasted a week. Neither is in his information.",
+    ],
+  },
+  {
+    knows: {
       listener_first_name: "Priya",
       speaker: futureSelf,
       goal: "get back to running",

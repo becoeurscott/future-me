@@ -131,17 +131,19 @@ Before every message (`createMessage` in `src/app.ts`, `writeMessage` in `src/wr
 
 1. **Read the person.** Their setup answers, who speaks, recent notes, check-ins and feedback.
 2. **Learn from their days.** `src/behaviour.ts` counts what the whole journey shows (days kept, comebacks, usual obstacle, hard weekdays, moods, which kinds of message helped) and turns it into how to speak now. Nothing is stored; the person can read it and have it forgotten.
-3. **Add what people love.** `src/lessons.ts` picks the reel lessons about this person's part of life, best loved first, leaving out ones used lately.
-4. **Plan and write.** Claude decides what today calls for, picks an approach, then writes.
-5. **Check.** A second Claude call looks for invented facts, pressure, promises and broken wishes. A message that fails is written once more and checked again. If that fails too, a built-in script is used.
+3. **Add how great speeches do it.** `src/lessons.ts` picks lessons for this kind of day (first day, ordinary day, missed day, streak, rest day, hard moment) and this person's part of life, leaving out ones used lately. A hard moment only ever gets the gentle ones.
+4. **Plan and write.** Claude decides what today calls for, picks an approach, finds the first line and the one line to carry, then writes. It is shown how the last four messages began and ended, so it does not sound the same.
+5. **Check.** A second Claude call looks for invented facts, shame, promises and broken wishes. A message that fails is written again, up to twice, and checked each time. If none passes in time, a built-in script is used.
 
-The check runs on a small model (`CHECK_MODEL`, Claude Haiku 5.5), which costs a fraction of the writer's. It is taught what a good message is: it reads the writer's own rules, what to report and what to leave alone, and six worked examples in `src/examples.ts`, three good messages and three that must be stopped. If the small model gives no answer, the writer's model checks instead.
+The check runs on a small model (`CHECK_MODEL`, Claude Haiku 5.5), which costs a fraction of the writer's. It is taught what a good message is: it reads the writer's own rules, what to report and what to leave alone, and eight worked examples in `src/examples.ts`, four good messages and four that must be stopped. If the small model gives no answer, the writer's model checks instead.
 
-To change what counts as good, change the examples, then run `npm run check:eval`. It sends eleven made-up messages (not the ones in the examples) through the real check and says how many good ones it let through and how many bad ones it stopped. It needs `ANTHROPIC_API_KEY` in `.env` and costs about a cent.
+To change what counts as good, change the examples, then run `npm run check:eval`. It sends fifteen made-up messages (not the ones in the examples) through the real check and says how many good ones it let through and how many bad ones it stopped. It needs `ANTHROPIC_API_KEY` in `.env` and costs about a cent.
 
 All steps together get 80 seconds. The approach and lesson are kept with the message, so the next one can learn from it.
 
-## Learning from reels
+## Learning from speeches and reels
+
+`src/lessons.json` starts with lessons from studying well-known speeches: how each one is built, in our own words, with no names and none of the speakers' wording. Every reel you add becomes one more:
 
 1. Save reels in `reels/inbox/`. Next to `morning.mp4`, a `morning.txt` can hold likes, the caption and comments pasted from Instagram (the format is at the top of `reels/transcribe.mjs`).
 2. `node reels/transcribe.mjs` writes down what is said, on this computer.

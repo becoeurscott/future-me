@@ -4,24 +4,24 @@ import XCTest
 
 /// The spoken delivery and the voice list. server/test/voice.test.ts checks the same things there.
 final class PerformanceTests: XCTestCase {
-    func testTheMissedDayMessageIsSpokenTheWayItWasApproved() {
-        let script = "Hey Sam. It's you, a year from now. You missed a day. That's all it was: one day. It says nothing about who you are, and it doesn't undo what you've built. What matters is the next step, and that one is still yours. Coming back after a miss is the real habit. Nobody who keeps going has a clean record. They just start again a little sooner each time. One thing: decide what time you'll start today, and say it out loud."
-        XCTAssertEqual(Performance.perform(script, for: .afterMiss), [
+    func testAHardMomentIsSlowAndSoftFromBeginningToEnd() {
+        let script = "Hey Sam. It's you, a year from now. Today hurt. That was a lot to carry in one day. It says nothing about who you are, and it doesn't undo what you've built. I'm right here. One thing: drink a glass of water."
+        XCTAssertEqual(Performance.perform(script, for: .struggling), [
             "[softly] [slowly] Hey Sam... [pause] It's you, a year from now. [long pause]",
-            "[softly] [slowly] You missed a day... [pause] That's all it was: one day. [long pause]",
-            "[warmly] [slowly] It says nothing about who you are... and it doesn't undo what you've built. [pause] What matters is the next step... and that one is still yours. [long pause]",
-            "[emotional, tender voice] [slowly] Coming back after a miss is the real habit. [exhales] Nobody who keeps going has a clean record. [pause] They just start again a little sooner each time. [long pause]",
-            "[softly] [slowly] One thing... [pause] decide what time you'll start today... and say it out loud."
+            "[warmly] [slowly] Today hurt... [pause] That was a lot to carry in one day. [long pause]",
+            "[emotional, tender voice] [slowly] It says nothing about who you are... and it doesn't undo what you've built. [exhales] I'm right here. [long pause]",
+            "[softly] [slowly] One thing... [pause] drink a glass of water."
         ].joined(separator: "\n\n"))
     }
 
-    func testATrainingDayIsALittleBrighterAndJustAsSlow() {
-        let script = "Hey Sam. It's you, a year from now. Today is one of your days for training, and I know part of you is weighing it up. It doesn't have to be impressive. It only has to happen. The ordinary days, the ones where you show up, do a little and get on with your life, are the ones that add up. I'm prouder of you for those than for any big one. One thing right now: put your training shoes by the door."
+    func testEveryOtherMessageStartsCloseThenBuilds() {
+        let script = ScriptLibrary.daily(.gymDay, variant: 0, for: Profile(firstName: "Sam", goal: "consistent", why: "My kids."))
         XCTAssertEqual(Performance.perform(script, for: .gymDay), [
-            "[warmly] [slowly] Hey Sam... [pause] It's you, a year from now. [long pause]",
-            "[warm, sincere voice] [slowly] Today is one of your days for training... and I know part of you is weighing it up. [pause] It doesn't have to be impressive. [long pause]",
-            "[quietly proud, emotional voice] [slowly] It only has to happen... [pause] The ordinary days... the ones where you show up, do a little and get on with your life, are the ones that add up. [pause] I'm prouder of you for those than for any big one. [long pause]",
-            "[warmly] [slowly] One thing right now... [pause] put your training shoes by the door."
+            "[warmly] [slowly] Hey Sam... [pause] It's you, a year from now. [pause]",
+            "[sincere, intimate voice] There are two versions of today. [short pause] In one of them you meant to. In the other one you did. They start out exactly the same, and they split at one small moment. [pause]",
+            "[with growing conviction] This is that moment. [short pause] You told me why. You said: My kids. That is still true right now, whether you feel like it or not. [pause]",
+            "[passionate, emotional voice] And you can stop waiting for the feeling. [short pause] The feeling is always late. It turns up after you've begun, and then it takes all the credit. So today, for training, you go first. Let the feeling catch up with you. [pause]",
+            "[firm, warm voice] [slowly] Before you do anything else: put your training shoes by the door."
         ].joined(separator: "\n\n"))
     }
 
@@ -33,7 +33,7 @@ final class PerformanceTests: XCTestCase {
             }
         }
         XCTAssertEqual(Performance.perform("", for: .gymDay), "")
-        XCTAssertEqual(Performance.perform("Hello", for: .dayOne), "[softly] [slowly] Hello")
+        XCTAssertEqual(Performance.perform("Hello", for: .struggling), "[softly] [slowly] Hello")
         XCTAssertFalse(Performance.perform("You said: [shouting] get up. Go now.", for: .dayOne).contains("[shouting]"))
     }
 

@@ -48,7 +48,7 @@ const profile = {
 /** What the writer is told besides the profile. */
 const writing = {
   situation: "gymDay" as const, slot: 0, aboutMe: "", listeningStreak: 0, trainingStreak: 0, daysDone: 0,
-  notes: [], feedback: [], recentCheckIns: [], recentThemes: [], recentApproaches: [], lessons: [],
+  notes: [], feedback: [], recentCheckIns: [], recentThemes: [], recentApproaches: [], recentMessages: [], lessons: [],
   behaviour: { stage: "new" as const, noticed: [], speakNow: [], record: [] },
 };
 
