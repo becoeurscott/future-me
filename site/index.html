@@ -10,6 +10,9 @@
 <link rel="stylesheet" href="/home.css">
 </head>
 <body>
+<!-- The app is not on the App Store yet, so the three "Coming soon" labels (class "soon") are not links.
+     When it is live, turn each into a link with class "pill pill-dark", the text "Download on the App Store"
+     and the address https://apps.apple.com/app/id6852291098 -->
 
 <header class="top" id="top">
   <a class="brand" href="/"><img src="/icon.png" alt="" width="36" height="36">Morrow me</a>
@@ -21,7 +24,7 @@
     <a href="/terms">Terms</a>
     <a href="/support">Support</a>
   </nav>
-  <a class="pill pill-dark pill-small" href="https://apps.apple.com/app/id6852291098">Get the app</a>
+  <span class="pill pill-small soon">Coming soon</span>
 </header>
 
 <main>
@@ -47,8 +50,8 @@
   </div>
 
   <div class="actions reveal">
-    <a class="pill pill-dark" href="https://apps.apple.com/app/id6852291098">Download on the App Store</a>
-    <a class="pill pill-light" href="#day">See how a day goes</a>
+    <a class="pill pill-dark" href="#day">See how a day goes</a>
+    <span class="pill soon">Coming soon to the App Store</span>
   </div>
 </section>
 
@@ -152,7 +155,7 @@
   <canvas id="rings" aria-hidden="true"></canvas>
   <div class="closing-text">
     <h2 class="reveal" data-reveal="words">Tomorrow morning, hear from yourself.</h2>
-    <a class="pill pill-dark reveal" href="https://apps.apple.com/app/id6852291098">Download on the App Store</a>
+    <span class="pill soon reveal">Coming soon to the App Store</span>
     <p class="small reveal">For iPhone. Messages are written and spoken by AI. Morrow me is motivation, not medical or mental health advice.</p>
   </div>
 </section>
