@@ -413,7 +413,12 @@ struct StruggleView: View {
     @State private var heard = false
 
     /// Why there is no message. Each has its own words, so nobody is told something untrue in a hard moment.
-    private enum Problem { case limitReached, notConfirmed, failed }
+    private enum Problem { case limitReached, notInPlan, notConfirmed, failed }
+
+    /// Words for a hard moment that are already in the app, for plans without extra messages.
+    private var steadyWords: String {
+        ScriptLibrary.daily(.struggling, variant: 0, for: app.profile)
+    }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -444,8 +449,13 @@ struct StruggleView: View {
                         AILabel(line: app.profile.voiceLine)
                             .arrive(2, .fade)
                     } else if let problem {
+                        if problem == .notInPlan {
+                            CaptionText(text: steadyWords)
+                                .card(padding: 22)
+                                .arrive(0)
+                        }
                         problemCard(problem)
-                            .arrive(0)
+                            .arrive(problem == .notInPlan ? 1 : 0)
                     } else {
                         ZStack {
                             OrbitRings(progress: 1, spinning: true).frame(width: 220, height: 220)
@@ -486,12 +496,19 @@ struct StruggleView: View {
     }
 
     private func ask() async {
+        // The yearly plan has no extra messages, so none is asked for.
+        if let plan = store.activePlan, plan.extrasPerDay == 0 {
+            withAnimation(Motion.arrive) { problem = .notInPlan }
+            return
+        }
         do {
             let new = try await app.requestStrugglingMessage()
             withAnimation(Motion.arrive) { message = new }
             if !closed { app.player.toggle(id: new.id, text: new.script, situation: new.situation) }
         } catch APIError.dailyLimitReached {
             withAnimation(Motion.arrive) { problem = .limitReached }
+        } catch APIError.notInPlan {
+            withAnimation(Motion.arrive) { problem = .notInPlan }
         } catch APIError.subscriptionNotFound {
             withAnimation(Motion.arrive) { problem = .notConfirmed }
         } catch {
@@ -506,6 +523,10 @@ struct StruggleView: View {
                 Text("You've had both extra messages today").font(.fy(20, .medium))
                 Text("They're saved in History, so you can hear them again. A new message arrives tomorrow morning.")
                     .font(.fy(15)).foregroundStyle(Theme.inkSoft)
+            case .notInPlan:
+                Text("Extra messages come with the weekly plan").font(.fy(20, .medium))
+                Text("Your yearly plan brings one new message each day. Today's and your earlier ones are in History, ready to hear now.")
+                    .font(.fy(15)).foregroundStyle(Theme.inkSoft)
             case .notConfirmed:
                 Text("Your subscription isn't confirmed yet").font(.fy(20, .medium))
                 Text("This can take a minute after you subscribe. Your earlier messages are in History, ready to hear now.")
@@ -515,7 +536,7 @@ struct StruggleView: View {
                 Text("Check your connection and try again. Your earlier messages are in History, ready to hear now.")
                     .font(.fy(15)).foregroundStyle(Theme.inkSoft)
             }
-            if problem != .limitReached {
+            if problem != .limitReached && problem != .notInPlan {
                 PillButton(title: "Try again", icon: "arrow.clockwise") {
                     withAnimation(Motion.arrive) { self.problem = nil }
                     Task {

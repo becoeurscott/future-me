@@ -391,8 +391,17 @@ enum Plan: String, Codable, CaseIterable {
 
     var title: String { self == .yearly ? "Yearly" : "Weekly" }
     /// The US price, shown only until Apple has answered with the local one.
-    var price: String { self == .yearly ? "$59.99" : "$4.99" }
+    var price: String { self == .yearly ? "$79.99" : "$4.99" }
     var detail: String { self == .yearly ? "Billed once a year" : "Billed every week" }
+
+    // What the plan includes each day. Every message costs an AI call and a voice call, and the yearly
+    // plan costs far less per month, so it brings one message a day and no extras. The server holds
+    // people to the same numbers (plans.ts): change both together.
+    var messagesPerDay: Int { self == .yearly ? 1 : 3 }
+    /// "I'm struggling" messages.
+    var extrasPerDay: Int { self == .yearly ? 0 : 2 }
+    /// One line for the paywall.
+    var includes: String { self == .yearly ? "One message a day" : "Up to 3 a day, plus extras" }
 }
 
 // MARK: - Days

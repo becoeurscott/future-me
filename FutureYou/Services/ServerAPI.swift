@@ -379,6 +379,8 @@ final class ServerAPI: FutureYouAPI, RemoteAudio {
             throw APIError.dailyLimitReached
         } catch ServerError.refused(_, "subscription_required", _) {
             throw APIError.subscriptionNotFound
+        } catch ServerError.refused(_, "not_in_plan", _) {
+            throw APIError.notInPlan
         }
     }
 

@@ -105,10 +105,10 @@ for (let index = 0; index < 164; index++) {
     const weekly = product.endsWith("weekly");
     const startedAgo = Math.floor(random() * Math.min(daysAgo + 1, 60));
     for (let back = startedAgo, first = true; back >= 0; back -= weekly ? 7 : 400, first = false) {
-      payments.push([randomUUID(), id, first ? "INITIAL_PURCHASE" : "RENEWAL", product, weekly ? 4.99 : 59.99, "USD", "NORMAL", "APP_STORE", false, new Date(now.getTime() - back * 86_400_000 - random() * 40_000_000).toISOString()]);
+      payments.push([randomUUID(), id, first ? "INITIAL_PURCHASE" : "RENEWAL", product, weekly ? 4.99 : 79.99, "USD", "NORMAL", "APP_STORE", false, new Date(now.getTime() - back * 86_400_000 - random() * 40_000_000).toISOString()]);
       if (!weekly || status === "expired") break;
     }
-    if (chance(0.06)) payments.push([randomUUID(), id, "REFUND", product, weekly ? -4.99 : -59.99, "USD", "NORMAL", "APP_STORE", false, new Date(now.getTime() - random() * 20 * 86_400_000).toISOString()]);
+    if (chance(0.06)) payments.push([randomUUID(), id, "REFUND", product, weekly ? -4.99 : -79.99, "USD", "NORMAL", "APP_STORE", false, new Date(now.getTime() - random() * 20 * 86_400_000).toISOString()]);
     plans.push([id, status, product, until.toISOString(), new Date(now.getTime() - random() * 20 * 86_400_000).toISOString()]);
   }
 

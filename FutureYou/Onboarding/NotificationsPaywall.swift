@@ -80,11 +80,14 @@ struct PaywallView: View {
     @State private var busy = false
     @State private var confirmDelete = false
 
-    private let benefits = [
-        ("sunrise.fill", "A new message each day, written for you"),
-        ("heart.fill", "Extra support on hard days"),
-        ("flame.fill", "Streaks and a weekly recap")
-    ]
+    /// What the chosen plan brings. A line the plan leaves out stays on screen, marked, so the two can be compared.
+    private var benefits: [(icon: String, text: String, included: Bool)] {
+        [
+            ("sunrise.fill", plan == .yearly ? "A new message each day, written for you" : "Up to 3 messages a day, written for you", true),
+            ("heart.fill", plan.extrasPerDay > 0 ? "Extra messages on hard days" : "Extra messages on hard days: weekly plan only", plan.extrasPerDay > 0),
+            ("flame.fill", "Streaks and a weekly recap", true)
+        ]
+    }
 
     private var headline: String {
         let profile = app.profile
@@ -101,12 +104,14 @@ struct PaywallView: View {
                     ForEach(benefits.indices, id: \.self) { index in
                         let benefit = benefits[index]
                         HStack(spacing: 12) {
-                            Image(systemName: benefit.0)
+                            Image(systemName: benefit.included ? benefit.icon : "minus")
                                 .font(.system(size: 13, weight: .bold))
-                                .foregroundStyle(Theme.accentDeep)
+                                .foregroundStyle(benefit.included ? Theme.accentDeep : Theme.inkSoft)
                                 .frame(width: 32, height: 32)
-                                .background(Theme.accentWash, in: Circle())
-                            Text(benefit.1).font(.fy(15, .medium))
+                                .background(benefit.included ? Theme.accentWash : Theme.surface, in: Circle())
+                            Text(benefit.text).font(.fy(15, .medium))
+                                .foregroundStyle(benefit.included ? Theme.ink : Theme.inkSoft)
+                                .contentTransition(.opacity)
                         }
                         .arrive(2 + Double(index) * 0.9, .slide)
                     }
@@ -229,14 +234,15 @@ struct PaywallView: View {
                         Text(option.title).font(.fy(17, .semibold))
                         if let tag { TagPill(text: tag) }
                     }
-                    Text(option.detail).font(.fy(13)).foregroundStyle(Theme.inkSoft)
+                    Text(option.includes).font(.fy(13, .medium))
+                    Text(option.detail).font(.fy(12)).foregroundStyle(Theme.inkSoft)
                 }
                 Spacer()
                 Text(store.price(option)).font(.fy(22, .medium)).tracking(-0.5)
                     .contentTransition(.opacity)
             }
             .padding(.horizontal, 20)
-            .frame(height: 84)
+            .frame(height: 92)
             .background(Theme.card, in: RoundedRectangle(cornerRadius: 28, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: 28, style: .continuous)
                 .strokeBorder(selected ? Theme.ink : .clear, lineWidth: 1.5))

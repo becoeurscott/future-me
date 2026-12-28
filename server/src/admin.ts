@@ -14,6 +14,7 @@ import { answerLines, answerText, catalogue, findGoal } from "./questions.ts";
 import { profileSchema, situations } from "./types.ts";
 import { voiceConfigured } from "./voice.ts";
 import { currentVoiceId, readyVoices, standardVoiceId } from "./voices.ts";
+import { allowanceFor } from "./plans.ts";
 import { followUpRules, reviewRules, rules, situationNotes } from "./writer.ts";
 
 // The admin dashboard: the page at /admin and the routes under /admin/api that feed it.
@@ -300,9 +301,9 @@ export async function registerAdmin(app: FastifyInstance, { db, now, deleteAccou
     const personId = (request: FastifyRequest) => z.uuid().safeParse((request.params as { id?: string }).id);
 
     /** When their messages arrive, in their own time zone, and when the next one is due. */
-    function scheduleOf(data: Record<string, unknown>, zone: string, at: Date) {
+    function scheduleOf(data: Record<string, unknown>, zone: string, at: Date, most: number) {
       const whole = (value: unknown, fallback: number) => (typeof value === "number" ? value : fallback);
-      const times = messageMinutes(whole(data.messageHour, 6), whole(data.messageMinute, 30), whole(data.messagesPerDay, 1));
+      const times = messageMinutes(whole(data.messageHour, 6), whole(data.messageMinute, 30), Math.min(whole(data.messagesPerDay, 1), most));
       const minutes = localMinutes(at, zone);
       const upcoming = times.find((time) => time > minutes);
       const wait = upcoming !== undefined ? upcoming - minutes : 1440 - minutes + (times[0] ?? 390);
@@ -358,6 +359,9 @@ export async function registerAdmin(app: FastifyInstance, { db, now, deleteAccou
       const heardDays = new Set(totals.filter((row) => row.counted > 0).map((row) => row.day));
       const checked = new Map(checkIns.map((row) => [row.day, row.trained]));
       const two = (value: unknown) => String(typeof value === "number" ? value : 0).padStart(2, "0");
+      // What their plan lets through, whatever they picked in the app.
+      const state = planOf(plan[0], at);
+      const allowed = allowanceFor({ active: state === "active" || state === "ending", product: plan[0]?.product ?? null });
 
       return {
         id: id.data,
@@ -372,13 +376,13 @@ export async function registerAdmin(app: FastifyInstance, { db, now, deleteAccou
               timeZone: zone,
               days: Array.isArray(data.trainingDays) ? data.trainingDays : [],
               messageTime: `${two(data.messageHour ?? 6)}:${two(data.messageMinute ?? 30)}`,
-              messagesPerDay: typeof data.messagesPerDay === "number" ? data.messagesPerDay : 1,
+              messagesPerDay: Math.min(typeof data.messagesPerDay === "number" ? data.messagesPerDay : 1, allowed.messagesPerDay),
               speaker: speaker.kind === "someone" ? "Someone they love" : "Their future self",
               voice: data.voiceMode === "own" ? "Their own voice" : text(speaker.voiceName) || "The standard voice",
               adult: data.isAdult === true,
             }
           : null,
-        schedule: data ? scheduleOf(data, zone, at) : null,
+        schedule: data ? scheduleOf(data, zone, at, allowed.messagesPerDay) : null,
         seenAt: user[0].seen_at,
         build: user[0].app_build,
         setup: { finished: Boolean(data), reported: steps.length > 0, furthest: furthest ? { label: furthest.label, at: furthest.reached, step: furthest.index + 1, of: setupSteps.length } : null },
@@ -799,6 +803,7 @@ export async function registerAdmin(app: FastifyInstance, { db, now, deleteAccou
     api.get("/admin/api/writer", async () => ({
       enabled: config.writer.enabled,
       model: config.writer.model,
+      checkModel: config.writer.checkModel,
       rules,
       checkRules: reviewRules,
       askBackRules: followUpRules,

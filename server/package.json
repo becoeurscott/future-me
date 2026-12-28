@@ -12,7 +12,8 @@
     "test": "node --test test/*.test.ts",
     "typecheck": "tsc --noEmit -p tsconfig.test.json",
     "ideas": "node --env-file-if-exists=.env src/ideas.ts",
-    "admin:demo": "node test/admin-demo.ts"
+    "admin:demo": "node test/admin-demo.ts",
+    "check:eval": "node --env-file-if-exists=.env test/check-eval.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.25.0",

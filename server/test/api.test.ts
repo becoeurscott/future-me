@@ -131,7 +131,7 @@ test("extra messages need a subscription when the server asks for one", async ()
   const { userId, call } = await signIn();
   await call("PUT", "/profile", profile);
   const event = (id: string, type: string, expires: number) =>
-    app.inject({ method: "POST", url: "/webhooks/subscription", headers: { authorization: "test-webhook-secret" }, payload: { event: { id, type, app_user_id: userId, product_id: "yearly", expiration_at_ms: expires } } });
+    app.inject({ method: "POST", url: "/webhooks/subscription", headers: { authorization: "test-webhook-secret" }, payload: { event: { id, type, app_user_id: userId, product_id: "com.ebenezer.futureme.weekly", expiration_at_ms: expires } } });
   const written = async () => (await call("GET", "/messages")).json().messages.length;
   const later = clockNow.getTime() + 86_400_000;
   config.requireSubscription = true;
@@ -153,6 +153,39 @@ test("extra messages need a subscription when the server asks for one", async ()
     assert.equal(await written(), 3);
   } finally {
     config.requireSubscription = false;
+  }
+});
+
+test("the yearly plan brings one message a day and no extras; the weekly plan brings them all", async () => {
+  const { userId, call } = await signIn();
+  await call("PUT", "/profile", { ...profile, messagesPerDay: 3 }); // 06:30, 11:30, 16:30 local
+  const event = (id: string, type: string, product: string, expires: number) =>
+    app.inject({ method: "POST", url: "/webhooks/subscription", headers: { authorization: "test-webhook-secret" }, payload: { event: { id, type, app_user_id: userId, product_id: product, expiration_at_ms: expires } } });
+  const later = clockNow.getTime() + 30 * 86_400_000;
+  try {
+    await event("plan_1", "INITIAL_PURCHASE", "com.ebenezer.futureme.yearly", later);
+    clockNow = new Date("2026-12-25T22:00:00Z"); // 17:00 local: all three times have passed
+    const day = (await call("GET", "/messages/today")).json();
+    assert.equal(day.messages.length, 1, "one a day, whatever they picked");
+    assert.equal(new Date(day.nextMessageAt).toISOString(), "2026-12-26T11:30:00.000Z", "the next one is tomorrow morning");
+    const refused = await call("POST", "/messages/on-demand");
+    assert.equal(refused.statusCode, 403);
+    assert.equal(refused.json().error, "not_in_plan");
+    assert.equal((await call("GET", "/messages")).json().messages.length, 1, "nothing was written for the refusal");
+    assert.equal((await call("GET", "/profile")).json().profile.messagesPerDay, 3, "what they picked is kept for a change of plan");
+
+    // Moving to the weekly plan brings the rest the same day.
+    await event("plan_2", "PRODUCT_CHANGE", "com.ebenezer.futureme.yearly", later);
+    await event("plan_3", "INITIAL_PURCHASE", "com.ebenezer.futureme.weekly", later);
+    assert.equal((await call("GET", "/messages/today")).json().messages.length, 3);
+    assert.equal((await call("POST", "/messages/on-demand")).json().left, 1);
+
+    // A yearly plan that has ended holds nobody back: without REQUIRE_SUBSCRIPTION the server serves everyone.
+    await event("plan_4", "INITIAL_PURCHASE", "com.ebenezer.futureme.yearly", later);
+    await event("plan_5", "EXPIRATION", "com.ebenezer.futureme.yearly", clockNow.getTime() - 1000);
+    assert.equal((await call("POST", "/messages/on-demand")).json().left, 0);
+  } finally {
+    clockNow = new Date("2026-12-25T15:00:00Z");
   }
 });
 

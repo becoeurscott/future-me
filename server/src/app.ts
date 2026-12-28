@@ -13,6 +13,7 @@ import { lessonsFor } from "./lessons.ts";
 import { answersWithoutFaith, catalogueFile, findQuestion } from "./questions.ts";
 import { needsSupport, supportResources } from "./safety.ts";
 import { recapScript, sampleLine } from "./scripts.ts";
+import { allowanceFor } from "./plans.ts";
 import { profileSchema, typedText, type Profile, type Situation } from "./types.ts";
 import { cloneVoice, removeVoice, speak, speechKey, spokenText, transcribe, voiceConfigured, VoiceError } from "./voice.ts";
 import { currentVoiceId, isReadyVoice, readyVoices, standardVoiceId, withCurrentVoice } from "./voices.ts";
@@ -38,7 +39,6 @@ interface MessageRow {
   created_at: Date;
 }
 
-const onDemandPerDay = 2;
 /** Each of these costs an AI call, so a person can only do so many a day. */
 const followUpsPerDay = 6;
 const notesPerDay = 10;
@@ -85,12 +85,14 @@ export async function buildApp(db: DB, options: { logger?: boolean; now?: () => 
     return { heard: new Set(heard.map((row) => row.day)), restored: new Set(restored.map((row) => row.day)) };
   }
 
-  async function subscriptionActive(userId: string): Promise<boolean> {
-    const rows = await db.query<{ status: string; expires_at: Date | null }>("select status, expires_at from subscriptions where user_id = $1", [userId]);
+  /** Whether they are paying right now, and for which plan. */
+  async function subscription(userId: string): Promise<{ active: boolean; product: string | null }> {
+    const rows = await db.query<{ status: string; product: string | null; expires_at: Date | null }>("select status, product, expires_at from subscriptions where user_id = $1", [userId]);
     const row = rows[0];
-    if (!row || row.status === "expired") return false;
-    return !row.expires_at || row.expires_at > now();
+    const active = Boolean(row) && row!.status !== "expired" && (!row!.expires_at || row!.expires_at > now());
+    return { active, product: row?.product ?? null };
   }
+  const subscriptionActive = async (userId: string): Promise<boolean> => (await subscription(userId)).active;
 
   const present = (row: MessageRow) => ({
     id: row.id,
@@ -666,13 +668,16 @@ export async function buildApp(db: DB, options: { logger?: boolean; now?: () => 
       const profile = await requireProfile(request.userId, reply);
       if (!profile) return;
       const { at, today, minutes } = clock(profile);
-      const times = messageMinutes(profile.messageHour, profile.messageMinute, profile.messagesPerDay);
+      // The plan decides how many a day at most. What they chose is kept, in case they change plan.
+      const plan = await subscription(request.userId);
+      const perDay = Math.min(profile.messagesPerDay, allowanceFor(plan).messagesPerDay);
+      const times = messageMinutes(profile.messageHour, profile.messageMinute, perDay);
       // The first message is there from the start of the day; the others arrive at their times.
       const due = Math.max(1, times.filter((time) => time <= minutes).length);
 
       let rows = await db.query<MessageRow>(`select ${messageColumns} from messages where user_id = $1 and day = $2 and slot is not null order by slot`, [request.userId, today]);
       if (rows.length < due) {
-        if (config.requireSubscription && !(await subscriptionActive(request.userId))) {
+        if (config.requireSubscription && !plan.active) {
           const any = await db.query("select 1 from messages where user_id = $1 limit 1", [request.userId]);
           if (any.length > 0) return fail(reply, 402, "subscription_required");
         }
@@ -680,7 +685,7 @@ export async function buildApp(db: DB, options: { logger?: boolean; now?: () => 
         // Several can be due at once. Together they must be ready before the app stops waiting.
         const wait = Math.floor(90_000 / (due - rows.length));
         for (let slot = rows.length; slot < due; slot++) {
-          rows.push(await createMessage(request.userId, profile, situation, slot, today, trained, Math.min(wait, 80_000)));
+          rows.push(await createMessage(request.userId, { ...profile, messagesPerDay: perDay }, situation, slot, today, trained, Math.min(wait, 80_000)));
         }
         rows = rows.sort((a, b) => (a.slot ?? 0) - (b.slot ?? 0));
       }
@@ -698,15 +703,18 @@ export async function buildApp(db: DB, options: { logger?: boolean; now?: () => 
     api.post("/messages/on-demand", async (request, reply) => {
       const profile = await requireProfile(request.userId, reply);
       if (!profile) return;
-      // Each one costs an AI call and a voice call, so only people who pay can ask for extras.
-      if (config.requireSubscription && !(await subscriptionActive(request.userId))) return fail(reply, 402, "subscription_required");
+      // Each one costs an AI call and a voice call, so only people who pay can ask for extras, and only on a plan that has them.
+      const plan = await subscription(request.userId);
+      if (config.requireSubscription && !plan.active) return fail(reply, 402, "subscription_required");
+      const extras = allowanceFor(plan).extrasPerDay;
+      if (extras === 0) return fail(reply, 403, "not_in_plan", { left: 0 });
       const { today } = clock(profile);
       const used = await db.query<{ count: string }>("select count(*) as count from messages where user_id = $1 and day = $2 and slot is null", [request.userId, today]);
       const count = Number(used[0]?.count ?? 0);
-      if (count >= onDemandPerDay) return fail(reply, 429, "daily_limit_reached", { left: 0 });
+      if (count >= extras) return fail(reply, 429, "daily_limit_reached", { left: 0 });
       const { trained } = await situationFor(request.userId, profile, today);
       const row = await createMessage(request.userId, profile, "struggling", null, today, trained);
-      return { message: present(row), left: onDemandPerDay - count - 1 };
+      return { message: present(row), left: extras - count - 1 };
     });
 
     api.get("/messages", async (request) => {

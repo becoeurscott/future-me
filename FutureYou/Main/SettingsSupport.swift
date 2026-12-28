@@ -41,6 +41,9 @@ struct SettingsView: View {
         )
     }
 
+    /// The most messages a day the plan includes.
+    private var perDayLimit: Int { store.activePlan?.messagesPerDay ?? 3 }
+
     var body: some View {
         VStack(spacing: 0) {
             ScreenHeader(title: "Settings", subtitle: app.displayName.isEmpty ? nil : app.displayName) {
@@ -63,13 +66,23 @@ struct SettingsView: View {
                         divider
                         HStack(spacing: 14) {
                             IconDot(icon: "bell.badge.fill", tint: Theme.rose, size: 40)
-                            Text("Messages a day").font(.fy(15, .semibold))
-                            Spacer()
-                            Picker("Messages a day", selection: perDay) {
-                                ForEach(1...3, id: \.self) { Text("\($0)").tag($0) }
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("Messages a day").font(.fy(15, .semibold))
+                                if perDayLimit < 3 {
+                                    Text("The weekly plan brings up to 3").font(.fy(12)).foregroundStyle(Theme.inkSoft)
+                                }
                             }
-                            .pickerStyle(.segmented)
-                            .frame(width: 132)
+                            Spacer()
+                            if perDayLimit > 1 {
+                                Picker("Messages a day", selection: perDay) {
+                                    ForEach(1...perDayLimit, id: \.self) { Text("\($0)").tag($0) }
+                                }
+                                .pickerStyle(.segmented)
+                                .frame(width: 132)
+                            } else {
+                                Text("1").font(.fy(15, .semibold)).foregroundStyle(Theme.inkSoft)
+                                    .accessibilityLabel("One message a day")
+                            }
                         }
                         .frame(minHeight: 48)
                     }

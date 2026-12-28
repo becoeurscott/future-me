@@ -153,9 +153,11 @@ final class Store {
     /// Reads Apple's records of what this Apple account has bought.
     func refresh() async {
         #if DEBUG
-        // Sample data is shown as subscribed: `-demo YES`. Add `-paywall YES` to see the paywall instead.
+        // Sample data is shown as subscribed: `-demo YES`. Add `-paywall YES` to see the paywall instead,
+        // or `-plan yearly` to see the app as the yearly plan has it.
         if Self.sample {
-            activePlan = UserDefaults.standard.bool(forKey: "paywall") ? nil : .yearly
+            let sample: Plan = UserDefaults.standard.string(forKey: "plan") == "yearly" ? .yearly : .weekly
+            activePlan = UserDefaults.standard.bool(forKey: "paywall") ? nil : sample
             checked = true
             return
         }
@@ -166,8 +168,8 @@ final class Store {
         for await entitlement in Transaction.currentEntitlements {
             guard case .verified(let transaction) = entitlement, transaction.revocationDate == nil,
                   let found = Plan(productID: transaction.productID) else { continue }
-            // If both plans are somehow active, the yearly one is shown.
-            if plan == nil || found == .yearly {
+            // If both plans are somehow active, the weekly one counts: it includes more.
+            if plan == nil || found == .weekly {
                 plan = found
                 ends = transaction.expirationDate
                 // The only introductory offer is the yearly plan's free week.

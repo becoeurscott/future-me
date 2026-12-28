@@ -76,10 +76,13 @@ enum APIError: LocalizedError {
     case dailyLimitReached
     /// The server has no record of an active subscription for this account.
     case subscriptionNotFound
+    /// Extra messages are not part of this person's plan.
+    case notInPlan
 
     var errorDescription: String? {
         switch self {
         case .dailyLimitReached: "You've used both extra messages for today."
+        case .notInPlan: "Extra messages come with the weekly plan."
         case .subscriptionNotFound: "Your subscription hasn't been confirmed yet."
         }
     }

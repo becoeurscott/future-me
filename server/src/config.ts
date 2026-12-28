@@ -34,6 +34,8 @@ export const config = {
   writer: {
     enabled: Boolean(env.ANTHROPIC_API_KEY || env.ANTHROPIC_AUTH_TOKEN),
     model: env.WRITER_MODEL || "claude-opus-5-6",
+    // Reads each message before it is sent. A small model: it is given the writer's rules and worked examples.
+    checkModel: env.CHECK_MODEL || "claude-haiku-5-5",
   },
   voice: {
     apiKey: env.ELEVENLABS_API_KEY || undefined,

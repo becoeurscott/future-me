@@ -56,6 +56,10 @@ struct RootView: View {
             store.accountID = { [api = app.api] in api.accountID }
             await store.identify()
         }
+        // The yearly plan brings one message a day. What was picked before choosing it is brought down to that,
+        // so the reminders and the server agree with the plan.
+        .onChange(of: store.activePlan, initial: true) { holdToPlan() }
+        .onChange(of: app.profile.messagesPerDay) { holdToPlan() }
         // Signing in happens during setup, and deleting the account signs out: both change whose purchases these are.
         .onChange(of: app.stage) { Task { await store.identify() } }
         .onChange(of: scenePhase) { _, phase in
@@ -64,6 +68,11 @@ struct RootView: View {
             // A subscription can start or end while the app is in the background.
             if app.stage != .splash { Task { await store.refresh() } }
         }
+    }
+
+    private func holdToPlan() {
+        guard let most = store.activePlan?.messagesPerDay, app.profile.messagesPerDay > most else { return }
+        app.update { $0.messagesPerDay = most }
     }
 
     /// Asks the server whether this build may run. With no answer, the app opens as usual.

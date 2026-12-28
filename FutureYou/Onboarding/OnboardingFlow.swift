@@ -486,6 +486,7 @@ struct ScheduleView: View {
 /// The days and time for the goal, then when messages arrive. Used in setup and in Settings.
 struct ScheduleFields: View {
     @Binding var profile: Profile
+    @Environment(Store.self) private var store: Store?
 
     var body: some View {
             VStack(spacing: 22) {
@@ -563,8 +564,14 @@ struct ScheduleFields: View {
                             }
                             .buttonStyle(PressStyle())
                             .accessibilityAddTraits(selected ? .isSelected : [])
+                            // Someone on the yearly plan has one a day.
+                            .disabled(count > (store?.activePlan?.messagesPerDay ?? 3))
+                            .opacity(count > (store?.activePlan?.messagesPerDay ?? 3) ? 0.4 : 1)
                         }
                     }
+                    Text("Twice and 3 times a day come with the weekly plan. The yearly plan brings one message a day.")
+                        .font(.fy(12)).foregroundStyle(Theme.inkSoft)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
                 .card(padding: 20)
                 .arrive(7)

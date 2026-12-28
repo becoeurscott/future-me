@@ -7,7 +7,7 @@ import type { FastifyInstance } from "fastify";
 
 // What happens before a message is delivered. A stand-in plays Claude: nothing here reaches the real one.
 type Step = "write" | "check" | "learn";
-const asked: { step: Step; content: string; system: string }[] = [];
+const asked: { step: Step; content: string; system: string; model: string; fallbacks?: unknown }[] = [];
 let replies: Partial<Record<Step, unknown[]>> = {};
 const good = `Hey babe. It's Ana. ${"I can see how much you want those evenings back, and I'm on your side today. ".repeat(5)}One thing right now: open the notes for your idea and write one line.`;
 const made = (change: object = {}) => ({ reading: "They need courage.", approach: "encourage", facts: ["evenings"], lesson: "", script: good, theme: "evenings back", ...change });
@@ -16,14 +16,16 @@ const claude = http.createServer((request, response) => {
   let raw = "";
   request.on("data", (chunk) => (raw += chunk));
   request.on("end", () => {
-    const body = JSON.parse(raw) as { system: string; messages: { content: string }[]; model: string };
+    const body = JSON.parse(raw) as { system: string; messages: { content: string }[]; model: string; fallbacks?: unknown };
     const step: Step = body.system.startsWith("You check") ? "check" : body.system.startsWith("You study") ? "learn" : "write";
-    asked.push({ step, content: body.messages[0]!.content, system: body.system });
+    asked.push({ step, content: body.messages[0]!.content, system: body.system, model: body.model, fallbacks: body.fallbacks });
     const reply = replies[step]?.shift() ?? (step === "check" ? { problems: [] } : made());
     if (reply === "down") return void response.writeHead(400, { "content-type": "application/json" }).end(JSON.stringify({ type: "error", error: { type: "invalid_request_error", message: "no" } }));
+    // A safety classifier declined: no words come back.
+    const declined = reply === "declined";
     response.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({
-      id: "msg_1", type: "message", role: "assistant", model: body.model, stop_reason: "end_turn", stop_sequence: null,
-      content: [{ type: "text", text: JSON.stringify(reply) }], usage: { input_tokens: 1, output_tokens: 1 },
+      id: "msg_1", type: "message", role: "assistant", model: body.model, stop_reason: declined ? "refusal" : "end_turn", stop_sequence: null,
+      content: declined ? [] : [{ type: "text", text: JSON.stringify(reply) }], usage: { input_tokens: 1, output_tokens: 1 },
     }));
   });
 });
@@ -121,6 +123,30 @@ test("a message that fails the check is written again with the reasons, and neve
   assert.equal(safe.writtenBy, "library");
   assert.match(safe.script, /^Hey babe\. It's Ana\./);
   assert.doesNotMatch(notes.join(), /Invented/, "the reasons can hold private details, so they are not logged");
+});
+
+test("a small model does the checking, taught by the writer's rules and worked examples", async () => {
+  await writeMessage(context(), 0);
+  const [write, check] = asked;
+  assert.equal(write!.model, "claude-opus-5-6");
+  assert.equal(check!.model, "claude-haiku-5-5");
+  assert.equal(write!.fallbacks, "default");
+  assert.equal(check!.fallbacks, undefined, "Haiku has no server-side fallback, so none is asked for");
+  assert.match(check!.system, /What makes a message good[\s\S]*Hard rules[\s\S]*What to report[\s\S]*What to leave alone/);
+  assert.equal(check!.system.match(/<example>/g)?.length, 6);
+  assert.equal(check!.system.match(/Problems: none\./g)?.length, 3, "as many good messages as bad ones, so it learns to let good ones through");
+});
+
+test("when the small model gives no answer, the writer's model checks instead", async () => {
+  const bad = good.replace("I'm on your side today", "I loved our dinner last night");
+  for (const silence of ["declined", "down"]) {
+    asked.length = 0;
+    replies = { write: [made({ script: bad }), made()], check: [silence, { problems: ["It invents a dinner."] }] };
+    const notes: string[] = [];
+    assert.equal((await writeMessage(context(), 0, (note) => notes.push(note))).script, good);
+    assert.deepEqual(asked.map((item) => `${item.step} ${item.model.split("-")[1]}`), ["write opus", "check haiku", "check opus", "write opus", "check haiku"]);
+    assert.match(notes.join(), /check: .*claude-haiku-5-5/);
+  }
 });
 
 test("rules a computer can check never cost a second opinion", async () => {

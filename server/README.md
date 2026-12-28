@@ -73,6 +73,17 @@ The app's key is in `Config/Release.xcconfig` (`REVENUECAT_API_KEY`, a public ke
 
 The webhook answers a test event without keeping it, accepts events that name no person, applies each event once, and ignores one that is older than what is already stored.
 
+### What each plan includes
+
+Every message costs an AI call and a voice call, and the yearly plan brings in a fraction of the weekly one per month. So the plans differ (`src/plans.ts`; `Plan` in the app's `Models.swift` shows the same numbers):
+
+| Plan | Messages a day | "I'm struggling" extras a day |
+| --- | --- | --- |
+| Weekly | up to 3 | 2 |
+| Yearly | 1 | none |
+
+The server holds an active yearly plan to this whatever the person picked, and keeps what they picked in case they change plan. It knows the plan only from RevenueCat's webhook, so the three settings above have to be in place. The app also sets the choice to one a day when it sees a yearly plan.
+
 ## Endpoints
 
 All but the health, questions, sign-in and webhook routes need `Authorization: Bearer <session token>`.
@@ -100,8 +111,8 @@ All but the health, questions, sign-in and webhook routes need `Authorization: B
 | `GET /voices` | The ready-made voices to pick from. |
 | `GET /voices/:id/sample` | A hello line spoken in that voice, as the chosen person. |
 | `POST /messages/first` | The day-one message. Safe to ask for again during setup. |
-| `GET /messages/today` | Today's messages that have arrived, written if needed, plus the next time and the deadline. |
-| `POST /messages/on-demand` | An "I'm struggling" message. Two a day. With `REQUIRE_SUBSCRIPTION=1`, 402 without an active subscription. |
+| `GET /messages/today` | Today's messages that have arrived, written if needed, plus the next time and the deadline. At most as many a day as the plan includes. |
+| `POST /messages/on-demand` | An "I'm struggling" message. Two a day. 403 `not_in_plan` on the yearly plan. With `REQUIRE_SUBSCRIPTION=1`, 402 without an active subscription. |
 | `GET /messages` | History. |
 | `POST /messages/:id/heard` | Marks it heard. Counts for the streak only on the message's own day. |
 | `POST /messages/:id/favourite` | Adds or removes a favourite. |
@@ -123,6 +134,10 @@ Before every message (`createMessage` in `src/app.ts`, `writeMessage` in `src/wr
 3. **Add what people love.** `src/lessons.ts` picks the reel lessons about this person's part of life, best loved first, leaving out ones used lately.
 4. **Plan and write.** Claude decides what today calls for, picks an approach, then writes.
 5. **Check.** A second Claude call looks for invented facts, pressure, promises and broken wishes. A message that fails is written once more and checked again. If that fails too, a built-in script is used.
+
+The check runs on a small model (`CHECK_MODEL`, Claude Haiku 5.5), which costs a fraction of the writer's. It is taught what a good message is: it reads the writer's own rules, what to report and what to leave alone, and six worked examples in `src/examples.ts`, three good messages and three that must be stopped. If the small model gives no answer, the writer's model checks instead.
+
+To change what counts as good, change the examples, then run `npm run check:eval`. It sends eleven made-up messages (not the ones in the examples) through the real check and says how many good ones it let through and how many bad ones it stopped. It needs `ANTHROPIC_API_KEY` in `.env` and costs about a cent.
 
 All steps together get 80 seconds. The approach and lesson are kept with the message, so the next one can learn from it.
 
