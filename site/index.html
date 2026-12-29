@@ -10,11 +10,12 @@
 <link rel="stylesheet" href="/home.css">
 </head>
 <body>
-<!-- The app is not on the App Store yet, so the three "Coming soon" labels (class "soon") are not links.
-     When it is live, turn each into a link with class "pill pill-dark", the text "Download on the App Store"
-     and the address https://apps.apple.com/app/id6852291098
-     Until then the "Watch the film" links (class "watch") show the app at work. They open the film on this
-     page; without scripts they open the video file itself. -->
+<!-- The app is not on the App Store yet. Until it is, the page offers the waiting list (the form with the
+     id "join" in the closing section, and the "Join the waitlist" links that scroll to it) and the film
+     (links with the class "watch"). The form posts to the app's server, which keeps the address:
+     server/src/waitlist.ts. When the app is live, replace the form and each "Join the waitlist" link with a
+     link with class "pill pill-dark", the text "Download on the App Store" and the address
+     https://apps.apple.com/app/id6852291098, and take the "Coming soon" lines out. -->
 
 <header class="top" id="top">
   <a class="brand" href="/"><img src="/icon.png" alt="" width="36" height="36">Morrow me</a>
@@ -26,8 +27,8 @@
     <a href="/terms">Terms</a>
     <a href="/support">Support</a>
   </nav>
-  <a class="pill pill-small pill-dark watch" href="/media/film-wide.mp4" aria-label="Watch the film">Watch<span class="more">&nbsp;the film</span></a>
-  <span class="pill pill-small soon">Coming soon</span>
+  <a class="pill pill-small pill-light watch" href="/media/film-wide.mp4">Watch the film</a>
+  <a class="pill pill-small pill-dark" href="#waitlist" aria-label="Join the waitlist">Join<span class="more">&nbsp;the</span>&nbsp;waitlist</a>
 </header>
 
 <main>
@@ -53,10 +54,11 @@
   </div>
 
   <div class="actions reveal">
-    <a class="pill pill-dark watch" href="/media/film-wide.mp4">Watch the film <small>0:46</small></a>
+    <a class="pill pill-dark" href="#waitlist">Join the waitlist</a>
+    <a class="pill pill-light watch" href="/media/film-wide.mp4">Watch the film <small>0:46</small></a>
     <a class="pill pill-light" href="#day">See how a day goes</a>
-    <span class="pill soon">Coming soon to the App Store</span>
   </div>
+  <p class="small soon-note reveal">Coming soon to the App Store.</p>
 </section>
 
 <!-- A day with the app: the phone stays in place while the screens change. -->
@@ -169,11 +171,20 @@
 <!-- The rings fill as this section scrolls into view. -->
 <section class="closing" id="closing">
   <canvas id="rings" aria-hidden="true"></canvas>
-  <div class="closing-text">
+  <div class="closing-text" id="waitlist">
     <h2 class="reveal" data-reveal="words">Tomorrow morning, hear from yourself.</h2>
-    <a class="pill pill-dark watch reveal" href="/media/film-wide.mp4">Watch the film <small>0:46</small></a>
-    <span class="pill soon reveal">Coming soon to the App Store</span>
-    <p class="small reveal">For iPhone. Messages are written and spoken by AI. Morrow me is motivation, not medical or mental health advice.</p>
+    <p class="soon-line reveal">Coming soon to the App Store. Leave your email and get one message, the day it's out.</p>
+    <!-- Shown by the script, which sends it without leaving the page. -->
+    <form class="join reveal" id="join" action="https://future-me-app.api.ebenezerdreamstudio.com/waitlist" method="post" novalidate hidden>
+      <label class="sr" for="joinEmail">Your email address</label>
+      <input id="joinEmail" name="email" type="email" inputmode="email" autocomplete="email" autocapitalize="off" spellcheck="false" maxlength="254" placeholder="Your email address" required>
+      <!-- People never see this field. Programs that fill in every field do, and are left off the list. -->
+      <input class="trap" name="website" type="text" tabindex="-1" autocomplete="off" aria-hidden="true">
+      <button class="pill pill-dark" id="joinButton" type="submit">Join the waitlist</button>
+    </form>
+    <p class="join-say" id="joinSay" role="status" aria-live="polite"></p>
+    <a class="pill pill-light watch reveal" href="/media/film-wide.mp4">Watch the film <small>0:46</small></a>
+    <p class="small reveal">For iPhone. Messages are written and spoken by AI. Morrow me is motivation, not medical or mental health advice. Your email is kept for that one message only: see the <a href="/privacy">privacy policy</a>.</p>
   </div>
 </section>
 

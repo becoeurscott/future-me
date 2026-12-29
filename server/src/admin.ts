@@ -16,6 +16,7 @@ import { voiceConfigured } from "./voice.ts";
 import { currentVoiceId, readyVoices, standardVoiceId } from "./voices.ts";
 import { allowanceFor } from "./plans.ts";
 import { followUpRules, reviewRules, rules, situationNotes } from "./writer.ts";
+import { registerWaitlistAdmin } from "./waitlist.ts";
 
 // The admin dashboard: the page at /admin and the routes under /admin/api that feed it.
 //
@@ -811,6 +812,10 @@ export async function registerAdmin(app: FastifyInstance, { db, now, deleteAccou
       approaches,
       lessons: allLessons,
     }));
+
+    // Waitlist
+
+    registerWaitlistAdmin(api, { db, now });
 
     // System
 

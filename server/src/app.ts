@@ -7,6 +7,7 @@ import { issueSession, readSession, verifyAppleToken } from "./auth.ts";
 import { config } from "./config.ts";
 import { addDays, localDay, localMinutes, lostStreak, messageMinutes, streak, trainingStreak, weekdayIndex } from "./day.ts";
 import { registerAdmin } from "./admin.ts";
+import { registerWaitlist } from "./waitlist.ts";
 import { appStatus, knownStep, loadLock } from "./lock.ts";
 import type { DB } from "./db.ts";
 import { lessonsFor } from "./lessons.ts";
@@ -883,6 +884,9 @@ export async function buildApp(db: DB, options: { logger?: boolean; now?: () => 
       return { ok: true };
     });
   });
+
+  // The website's waiting list.
+  await registerWaitlist(app, { db, now });
 
   // The admin dashboard, at /admin. Not there at all unless ADMIN_PASSWORD is set.
   await registerAdmin(app, { db, now, deleteAccount, briefFor });

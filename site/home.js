@@ -209,6 +209,51 @@
   audio.addEventListener('timeupdate', follow)
   audio.addEventListener('error', () => label("The sample couldn't load. Tap to try again"))
 
+  // ---------------------------------------------------------------- the waiting list
+  // The form sends the address to the app's server (server/src/waitlist.ts) and stays on the page.
+  const join = $('join'), joinEmail = $('joinEmail'), joinButton = $('joinButton'), joinSay = $('joinSay')
+  const say = (text) => { joinSay.textContent = text }
+  join.hidden = false
+  join.addEventListener('submit', async (event) => {
+    event.preventDefault()
+    const email = joinEmail.value.trim()
+    if (!email || !joinEmail.checkValidity()) {
+      say(email ? "That doesn't look like an email address. Check it and try again." : 'Type your email address first.')
+      joinEmail.focus()
+      return
+    }
+    joinButton.disabled = true
+    joinButton.textContent = 'Joining…'
+    say('')
+    let status = 0
+    try {
+      const response = await fetch(join.action, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ email, website: join.elements.website.value }),
+      })
+      status = response.status
+    } catch { /* No connection, or the server could not be reached: status stays 0. */ }
+    if (status === 200) {
+      join.hidden = true
+      joinSay.classList.add('done')
+      say("You're on the list. One email, the day it's out.")
+      return
+    }
+    joinButton.disabled = false
+    joinButton.textContent = 'Join the waitlist'
+    say(status === 400 ? "That doesn't look like an email address. Check it and try again."
+      : status === 429 ? 'Too many tries from this connection. Try again in an hour.'
+      : "The list couldn't be reached. Check your connection and try again.")
+  })
+  joinEmail.addEventListener('input', () => { if (!joinSay.classList.contains('done')) say('') })
+  // The "Join the waitlist" links go to the form and put the cursor in it.
+  document.querySelectorAll('a[href="#waitlist"]').forEach((link) => link.addEventListener('click', (event) => {
+    event.preventDefault()
+    $('waitlist').scrollIntoView({ behavior: still ? 'auto' : 'smooth', block: 'center' })
+    joinEmail.focus({ preventScroll: true })
+  }))
+
   // ---------------------------------------------------------------- the film
   // The "Watch the film" links open it over the page: the tall cut on a phone held upright, the wide
   // cut everywhere else. Where the browser can't do that, the link opens the video file as usual.

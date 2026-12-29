@@ -58,6 +58,8 @@ const paths = {
   gauge: "M12 14l4-4M5.6 18.400a9 9 0 1 1 12.800 0",
   brain: "M12 3l1.900 5.600 5.600 1.900-5.600 1.900L12 18l-1.900-5.600-5.600-1.900 5.600-1.900zM19 15l.700 2.300L22 18l-2.300.700L19 21l-.700-2.300L16 18l2.300-.700z",
   lock: "M6 11h12a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-6a2 2 0 0 1 2-2zM8 11V7a4 4 0 0 1 8 0v4",
+  mail: "M4 5h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2zM22 7l-10 7L2 7",
+  down: "M12 3v12M7 10l5 5 5-5M5 21h14",
   ear: "M6 8.5a6.5 6.5 0 1 1 13 0c0 6-6 6-6 10a3.5 3.5 0 0 1-7 0M15 8.5a2.5 2.5 0 0 0-5 0v1a2 2 0 1 1 0 4",
 };
 
@@ -335,6 +337,7 @@ function door() {
 const screens = [
   { path: "", name: "Overview", icon: "home", title: "Morrow me", note: "How the app is doing today" },
   { path: "people", name: "People", icon: "people", title: "People", note: "Everyone with an account" },
+  { path: "waitlist", name: "Waitlist", icon: "mail", title: "Waitlist", note: "People who asked on the website to be told when the app is out" },
   { path: "journey", name: "Where people stop", icon: "funnel", title: "Where people stop", note: "From a new account to a subscription, screen by screen" },
   { path: "messages", name: "Messages", icon: "message", title: "Messages", note: "How they are made and how they land" },
   { path: "plans", name: "Revenue", icon: "coin", title: "Revenue", note: "Money in, who pays, and streak restores" },
@@ -1066,6 +1069,48 @@ draw.lock = async (show) => {
           h("p", { class: "hint" }, "Only builds that include this check obey it. Builds released before it keep working whatever is set here."),
           h("p", { class: "hint" }, "The build is the number after the version in Xcode and TestFlight, for example 7 in 1.0 (7)."),
           h("p", { class: "hint" }, "If the app cannot reach the server, it opens as usual. A pause never locks people out because of a bad connection."))))));
+};
+
+// MARK: Waitlist
+
+draw.waitlist = async (show, here) => {
+  const data = await api(`waitlist?${new URLSearchParams({ page: here.query.get("page") ?? "1" })}`);
+  const busiest = Math.max(1, ...data.days.map((day) => day.count));
+  const remove = (email) => confirmAction(`Take ${email} off the list?`, "The address is deleted. They will not be told when the app is out.", "Take off the list", async () => {
+    try {
+      await api("waitlist", { method: "DELETE", body: { email } });
+      toast("Taken off the list");
+    } catch (error) {
+      if (error.message === "signed_out") return;
+      toast(error.status === 404 ? "That address was already gone" : "Could not take it off. Try again.");
+    }
+    frame();
+  });
+  show(
+    h("div", { class: "grid three" },
+      tile({ label: "On the list", value: n(data.total), glyph: "mail", note: "Email addresses left on the website" }),
+      tile({ label: "Last 7 days", value: n(data.week), glyph: "plus", part: data.week, whole: data.total, note: "Of everyone on the list", end: `${share(data.week, data.total)}%` }),
+      tile({ label: "Today", value: n(data.today), glyph: "sun", note: "Since midnight, UTC" })),
+    h("div", { class: "grid cols" },
+      h("div", { class: "stack" },
+        h("div", { class: "toolbar" },
+          h("span", {}, plural(data.total, "address", "addresses")),
+          data.total > 0 && h("a", { class: "pill quiet small end", href: "/admin/api/waitlist.csv", download: "" }, icon("down", 18), "Download the list")),
+        data.people.length
+          ? h("div", { class: "rows" }, data.people.map((person) => h("div", { class: "row" },
+              h("span", { class: "dot soft", style: { "--c": "var(--accent-deep)" } }, icon("mail", 22)),
+              h("span", { class: "what" }, h("b", {}, person.email), h("span", {}, `Joined ${dateText(person.joinedAt)}`)),
+              h("span", { class: "cell", style: { width: "auto", textAlign: "right" } }, ago(person.joinedAt)),
+              h("button", { class: "round", "aria-label": `Take ${person.email} off the list`, title: "Take off the list", onclick: () => remove(person.email) }, icon("trash", 18)))))
+          : empty("Nobody yet", "Addresses appear here when people join on morrowme.space."),
+        pager(data, (page) => go("waitlist", { page }))),
+      h("div", { class: "stack" },
+        card("Joined each day", "Last 14 days, UTC",
+          h("div", { class: "lines" }, data.days.slice().reverse().map((day) => line(dayText(day.day), day.count, busiest)))),
+        card("Good to know", null, h("div", { class: "lines" },
+          h("p", { class: "hint" }, "Only the address and the time are kept. The website says each person gets one email, when the app is on the App Store."),
+          h("p", { class: "hint" }, "The server sends no email. Download the list and write to people from your own mail program, with the addresses in Bcc."),
+          h("p", { class: "hint" }, "If someone asks to be removed, use the bin beside their address."))))));
 };
 
 function confirmAction(title, text, yesLabel, run) {

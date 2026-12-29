@@ -135,6 +135,11 @@ create table if not exists settings (
   value jsonb not null,
   updated_at timestamptz not null default now()
 );
+create table if not exists waitlist (
+  email text primary key,
+  joined_at timestamptz not null default now()
+);
+create index if not exists waitlist_joined on waitlist (joined_at desc);
 `;
 
 /**

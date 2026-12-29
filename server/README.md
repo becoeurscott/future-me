@@ -87,7 +87,7 @@ The server holds an active yearly or monthly plan to this whatever the person pi
 
 ## Endpoints
 
-All but the health, questions, sign-in and webhook routes need `Authorization: Bearer <session token>`.
+All but the health, questions, sign-in, webhook and waiting-list routes need `Authorization: Bearer <session token>`.
 
 | Method and path | What it does |
 |---|---|
@@ -97,6 +97,7 @@ All but the health, questions, sign-in and webhook routes need `Authorization: B
 | `POST /auth/dev` | Test sign-in. Only when `DEV_LOGIN=1`, never in production. |
 | `POST /webhooks/subscription` | RevenueCat: subscription changes, bought streak restores, and the price of each payment or refund. |
 | `GET /app/status` | Whether this build may run: the app is paused, or the build (sent as `X-App-Build`) is too old. Set on the admin dashboard. |
+| `POST /waitlist` | The website's waiting list (`src/waitlist.ts`): `{ "email": … }` from a page on morrowme.space. Keeps the address and the time, once. Five tries an hour for one visitor. The dashboard's Waitlist screen lists the addresses, removes one and downloads them all; the server sends no email. |
 | `POST /setup/progress` | Which setup screens have been opened, never the answers. Shows where people stop. |
 | `GET /profile`, `PUT /profile` | The profile: name, goal, reasons, setup answers, schedule, time zone, who speaks, voice. |
 | `POST /onboarding/follow-up` | Up to two questions back about something the user wrote. Empty without a Claude key. Six a day. |

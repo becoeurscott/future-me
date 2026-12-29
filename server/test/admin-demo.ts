@@ -150,6 +150,13 @@ await db.query("insert into usage (user_id, day, kind, count) select user_id, da
   [usage.map((row) => row[0]), usage.map((row) => row[1]), usage.map((row) => row[2]), usage.map((row) => row[3])]);
 await insert("webhook_events", ["id", "received_at"], events);
 
+// The website's waiting list: more people join as the launch gets closer.
+const waiting: unknown[][] = [];
+for (let index = 0; index < 64; index++) {
+  waiting.push([`${pick(names).toLowerCase()}${index + 1}@example.com`, new Date(now.getTime() - random() ** 2 * 21 * 86_400_000).toISOString()]);
+}
+await insert("waitlist", ["email", "joined_at"], waiting);
+
 const app = await buildApp(db);
 const port = Number(process.env.DEMO_PORT ?? 8788);
 await app.listen({ port, host: "127.0.0.1" });
